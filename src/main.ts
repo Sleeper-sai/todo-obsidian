@@ -1,12 +1,15 @@
 import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { CalendarManager } from "./calendar/calendarManager";
+import { CommandSearchModal } from "./modals/CommandSearchModal";
 import { QuickAddModal } from "./modals/QuickAddModal";
+import { ShortcutCheatSheetModal } from "./modals/ShortcutCheatSheetModal";
 import { TaskDetailModal } from "./modals/TaskDetailModal";
 import { TaskflowSettingTab } from "./settings/TaskflowSettingTab";
 import { ReminderScheduler } from "./store/reminderScheduler";
 import { TaskStore } from "./store/taskStore";
 import {
   DEFAULT_SETTINGS,
+  DEFAULT_SHORTCUTS,
   TaskflowSettings,
   TaskItem,
   ViewType,
@@ -68,6 +71,36 @@ export default class TaskflowPlugin extends Plugin {
       id: "open-taskflow-calendar",
       name: "Open Calendar view",
       callback: () => void this.activateView({ kind: "calendar" }),
+    });
+
+    this.addCommand({
+      id: "open-taskflow-history",
+      name: "Open Completed History view",
+      callback: () => void this.activateView({ kind: "completed" }),
+    });
+
+    this.addCommand({
+      id: "open-taskflow-productivity",
+      name: "Open Productivity & Karma view",
+      callback: () => void this.activateView({ kind: "productivity" }),
+    });
+
+    this.addCommand({
+      id: "open-taskflow-labels",
+      name: "Open Labels Management view",
+      callback: () => void this.activateView({ kind: "labels-manager" }),
+    });
+
+    this.addCommand({
+      id: "open-taskflow-templates",
+      name: "Open Templates view",
+      callback: () => void this.activateView({ kind: "templates" }),
+    });
+
+    this.addCommand({
+      id: "open-taskflow-command-search",
+      name: "Command Palette Search",
+      callback: () => this.openCommandSearch(),
     });
 
     this.addCommand({
@@ -182,13 +215,39 @@ export default class TaskflowPlugin extends Plugin {
   }
 
   openQuickAdd(defaultView?: ViewType, defaultSection?: string | null): void {
-    new QuickAddModal(this.app, this.store, defaultView, defaultSection).open();
+    new QuickAddModal(this.app, this.store, defaultView, defaultSection, {
+      weekStartsOnMonday: this.settings.weekStartsOnMonday,
+      smartDateRecognition: this.settings.smartDateRecognition ?? true,
+      defaultPriority: this.settings.defaultPriority ?? 4,
+    }).open();
   }
 
   openTaskDetail(task: TaskItem): void {
     new TaskDetailModal(this.app, this.store, task, {
       inboxFile: this.settings.inboxPath,
       confirmBeforeDelete: this.settings.confirmBeforeDelete,
+    }).open();
+  }
+
+  openCommandSearch(onViewSelect?: (v: ViewType) => void): void {
+    new CommandSearchModal(this.app, this.store, {
+      onSelectView: (v) => {
+        if (onViewSelect) {
+          onViewSelect(v);
+        } else {
+          void this.activateView(v);
+        }
+      },
+      onOpenTaskDetail: (t) => this.openTaskDetail(t),
+      onOpenQuickAdd: () => this.openQuickAdd(),
+      onOpenShortcuts: () => this.openShortcutsModal(),
+    }).open();
+  }
+
+  openShortcutsModal(): void {
+    new ShortcutCheatSheetModal(this.app, {
+      ...DEFAULT_SHORTCUTS,
+      ...(this.settings.shortcuts ?? {}),
     }).open();
   }
 
@@ -218,6 +277,18 @@ export default class TaskflowPlugin extends Plugin {
       projectViewModes: {
         ...DEFAULT_SETTINGS.projectViewModes,
         ...(loaded?.projectViewModes ?? {}),
+      },
+      labelColors: {
+        ...DEFAULT_SETTINGS.labelColors,
+        ...(loaded?.labelColors ?? {}),
+      },
+      shortcuts: {
+        ...DEFAULT_SHORTCUTS,
+        ...(loaded?.shortcuts ?? {}),
+      },
+      viewPrefs: {
+        ...DEFAULT_SETTINGS.viewPrefs,
+        ...(loaded?.viewPrefs ?? {}),
       },
       calendar: {
         ...DEFAULT_SETTINGS.calendar,

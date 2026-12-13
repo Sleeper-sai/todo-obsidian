@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Bell,
   Calendar,
@@ -24,12 +24,13 @@ import {
 } from "lucide-react";
 import {
   addDays,
+  formatDisplayTime,
   formatDuration,
   formatHumanDate,
   getDateBadgeStatus,
   getTodayStr,
 } from "../../core/dateUtils";
-import { Priority, ProjectInfo, TaskItem } from "../../types";
+import { Priority, ProjectInfo, TaskItem, TimeFormat } from "../../types";
 import { DatePickerPopover } from "./DatePickerPopover";
 
 export interface TaskRowProps {
@@ -44,7 +45,11 @@ export interface TaskRowProps {
   subtaskCount?: { total: number; done: number };
   isCollapsed?: boolean;
   isDragging?: boolean;
+  isKeyboardFocused?: boolean;
   weekStartsOnMonday?: boolean;
+  timeFormat?: TimeFormat;
+  labelColors?: Record<string, string>;
+  externalAction?: { mode: "date" | "edit"; seq: number } | null;
   onToggleCollapse?: (taskId: string) => void;
   onToggleSelect?: (task: TaskItem, shiftKey: boolean) => void;
   onOpenDetail?: (task: TaskItem) => void;
@@ -96,7 +101,11 @@ export const TaskRow: React.FC<TaskRowProps> = ({
   subtaskCount,
   isCollapsed = false,
   isDragging = false,
+  isKeyboardFocused = false,
   weekStartsOnMonday = true,
+  timeFormat = "24h",
+  labelColors = {},
+  externalAction = null,
   onToggleCollapse,
   onToggleSelect,
   onOpenDetail,
@@ -131,6 +140,21 @@ export const TaskRow: React.FC<TaskRowProps> = ({
   const [moveOpen, setMoveOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [dropPos, setDropPos] = useState<"before" | "after" | null>(null);
+
+  useEffect(() => {
+    if (!externalAction) return;
+    if (externalAction.mode === "date") {
+      setDatePickerOpen(true);
+    } else if (externalAction.mode === "edit") {
+      setDraftTitle(task.title);
+      setDraftDescription(task.description ?? "");
+      setDraftDate(task.dueDate ?? "");
+      setDraftPriority(task.priority);
+      setDraftRecurrence(task.recurrence ?? "");
+      setDraftLabels(task.labels.join(", "));
+      setEditing(true);
+    }
+  }, [externalAction]);
 
   const today = getTodayStr();
   const dateStatus = task.completed
@@ -270,13 +294,16 @@ export const TaskRow: React.FC<TaskRowProps> = ({
     : "";
 
   return (
-    <div className="tf-task-row-wrapper">
+    <div className="tf-task-row-wrapper" data-task-id={task.id} role="listitem">
       <div
         className={`tf-task-row ${task.completed ? "is-completed" : ""} ${
           selected ? "is-selected" : ""
-        } ${isDragging ? "is-dragging" : ""} ${
-          dropPos === "before" ? "is-drop-before" : ""
-        } ${dropPos === "after" ? "is-drop-after" : ""}`}
+        } ${isKeyboardFocused ? "is-keyboard-focused" : ""} ${
+          isDragging ? "is-dragging" : ""
+        } ${dropPos === "before" ? "is-drop-before" : ""} ${
+          dropPos === "after" ? "is-drop-after" : ""
+        }`}
+        aria-selected={selected}
         style={{ marginLeft: indentPx > 0 ? `${indentPx}px` : undefined }}
         draggable={Boolean(onDragStartTask)}
         onDragStart={(e) => {
@@ -408,7 +435,9 @@ export const TaskRow: React.FC<TaskRowProps> = ({
                   <Calendar size={12} />
                   <span>
                     {formatHumanDate(task.dueDate, today)}
-                    {task.dueTime ? ` ${task.dueTime}` : ""}
+                    {task.dueTime
+                      ? ` ${formatDisplayTime(task.dueTime, timeFormat)}`
+                      : ""}
                   </span>
                 </button>
               )}
@@ -455,19 +484,23 @@ export const TaskRow: React.FC<TaskRowProps> = ({
                 </span>
               )}
 
-              {task.labels.map((label) => (
-                <button
-                  key={label}
-                  type="button"
-                  className="tf-meta-label"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectLabel?.(label);
-                  }}
-                >
-                  #{label}
-                </button>
-              ))}
+              {task.labels.map((label) => {
+                const lColor = labelColors[label.toLowerCase()];
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    className="tf-meta-label"
+                    style={lColor ? { color: lColor, borderColor: lColor } : undefined}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectLabel?.(label);
+                    }}
+                  >
+                    #{label}
+                  </button>
+                );
+              })}
 
               {showProjectBadge && projectName && (
                 <button

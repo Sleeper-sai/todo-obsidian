@@ -17,7 +17,19 @@ import {
   insertSectionInContent,
   renameSectionInContent,
   reorderSectionInContent,
+  renameLabelInContent,
+  deleteLabelInContent,
 } from "../src/core/markdownParser";
+import { formatDisplayTime } from "../src/core/dateUtils";
+import {
+  fuzzyMatch,
+  searchCommandPalette,
+} from "../src/core/fuzzySearch";
+import { computeProductivityStats } from "../src/core/productivity";
+import {
+  instantiateTemplateContent,
+  parseTemplateTasks,
+} from "../src/core/templates";
 import {
   FilterSyntaxError,
   filterTasksByQuery,
@@ -914,5 +926,117 @@ describe("Phase 3: Custom Filter Queries, Sort/Group, Frontmatter & Section Acti
     const finalBacklog = parsedFinal.sections.find((s) => s.name === "Backlog")!;
     expect(finalBacklog.tasks.map((t) => t.title)).toEqual(["Task A", "Sub A1"]);
     expect(finalBacklog.tasks[0].description).toBe("Note A");
+  });
+});
+
+describe("Phase 4: Fuzzy Search, Productivity/Karma, Templates, Labels & Settings", () => {
+  it("fuzzy-matches and ranks tasks, projects, labels, filters, and actions", () => {
+    expect(fuzzyMatch("qck", "Quick Add Task").matched).toBe(true);
+    expect(fuzzyMatch("xyz", "Quick Add Task").matched).toBe(false);
+
+    const tasks = parseMarkdownFile(
+      "Projects/Work.md",
+      "- [ ] Pay cloud invoice #finance 📅 2026-12-14\n- [x] Old done task ✅ 2026-12-01"
+    ).tasks;
+    const results = searchCommandPalette("inv", {
+      tasks,
+      projects: [
+        {
+          filePath: "Projects/Work.md",
+          name: "Work",
+          isInbox: false,
+          sections: [],
+          totalOpenCount: 1,
+          totalCompletedCount: 1,
+          defaultDisplayMode: "list",
+          color: null,
+          icon: null,
+          favorite: false,
+          archived: false,
+          folderPath: "Projects",
+        },
+      ],
+      filters: [],
+      labels: [{ name: "finance", openCount: 1 }],
+      projectNameMap: new Map([["Projects/Work.md", "Work"]]),
+    });
+
+    expect(results.some((r) => r.task?.title === "Pay cloud invoice")).toBe(true);
+  });
+
+  it("computes daily/weekly goals, streaks, and Karma from ✅ completion dates", () => {
+    const md = [
+      "- [x] Task 1 🔺 ✅ 2026-12-13",
+      "- [x] Task 2 ✅ 2026-12-13",
+      "- [x] Task 3 ✅ 2026-12-12",
+      "- [x] Task 4 ✅ 2026-12-12",
+      "- [x] Task 5 ✅ 2026-12-10",
+    ].join("\n");
+    const tasks = parseMarkdownFile("Inbox.md", md).tasks;
+    const stats = computeProductivityStats(tasks, "2026-12-13", true, 2, 5);
+
+    expect(stats.completedToday).toBe(2);
+    expect(stats.completedThisWeek).toBe(5);
+    expect(stats.dailyGoalMet).toBe(true);
+    expect(stats.weeklyGoalMet).toBe(true);
+    expect(stats.currentDailyStreak).toBe(2); // Dec 12 & Dec 13 both >= 2
+    expect(stats.bestDailyStreak).toBe(2);
+    expect(stats.karmaScore).toBeGreaterThan(0);
+    expect(stats.last7Days).toHaveLength(7);
+  });
+
+  it("instantiates task and project Markdown templates with date offsets", () => {
+    const tpl = [
+      "# {{project}}",
+      "- [ ] Kickoff meeting 📅 {{today}} ⏰ 09:00",
+      "- [ ] Draft spec 📅 {{today+3d}}",
+      "- [ ] Final review 📅 2026-12-20",
+    ].join("\n");
+
+    const rendered = instantiateTemplateContent(tpl, {
+      baseDate: "2026-12-13",
+      dayOffset: 2,
+      projectTitle: "Apollo Launch",
+    });
+    expect(rendered).toContain("# Apollo Launch");
+    expect(rendered).toContain("📅 2026-12-15");
+    expect(rendered).toContain("📅 2026-12-18");
+    expect(rendered).toContain("📅 2026-12-22");
+
+    const parsed = parseTemplateTasks("Templates/Launch.md", tpl, {
+      baseDate: "2026-12-13",
+      dayOffset: 1,
+    });
+    expect(parsed.tasks).toHaveLength(3);
+  });
+
+  it("renames and deletes labels vault-wide while skipping fenced code blocks, and respects timeFormat/smartDate toggles", () => {
+    const md = [
+      "- [ ] First #old_tag #keep",
+      "```",
+      "- [ ] In fence #old_tag",
+      "```",
+    ].join("\n");
+
+    const renamed = renameLabelInContent(md, "old_tag", "new_tag");
+    expect(renamed).toContain("- [ ] First #new_tag #keep");
+    expect(renamed).toContain("- [ ] In fence #old_tag");
+
+    const deleted = deleteLabelInContent(renamed, "new_tag");
+    expect(deleted).toContain("- [ ] First #keep");
+    expect(deleted).toContain("- [ ] In fence #old_tag");
+
+    expect(formatDisplayTime("14:30", "12h")).toBe("2:30 PM");
+    expect(formatDisplayTime("00:05", "12h")).toBe("12:05 AM");
+    expect(formatDisplayTime("14:30", "24h")).toBe("14:30");
+
+    const literal = parseQuickAdd("Read book tomorrow #reading", {
+      smartDateRecognition: false,
+      defaultPriority: 2,
+    });
+    expect(literal.title).toBe("Read book tomorrow");
+    expect(literal.dueDate).toBeNull();
+    expect(literal.priority).toBe(2);
+    expect(literal.labels).toEqual(["reading"]);
   });
 });

@@ -214,7 +214,7 @@ See [`docs/TODOIST_PARITY.md`](docs/TODOIST_PARITY.md) for the full technical de
 | Core task experience (Detail modal, indented descriptions, sub-tasks, DnD reorder/move, Undo/Redo, multi-select bulk actions, duplicate, copy link) | ✅ Done (Phase 1) | Persists to plain Markdown + lazy `^tf-` block IDs |
 | Advanced dates, `every!` / Nth-weekday recurrence, deadlines, Quick Add autocomplete, reminders | ✅ Done (Phase 2) | `DatePickerPopover`, `⏱` durations, `🎯` deadlines, `🔔` reminders + snooze, `#`/`@`/`/` autocomplete & highlighting |
 | Custom query filters, sort/group controls, sub-projects, section actions | ✅ Done (Phase 3) | Tokenizer/parser/evaluator (`filterQuery.ts`), List/Board/Calendar layouts, Sort & Group, Upcoming week strip, collapsible sub-projects, project/section actions |
-| `Ctrl/Cmd+K` search, single-key shortcuts, completed history, Karma/goals, templates | 🔜 Planned (Phase 4) | — |
+| `Ctrl/Cmd+K` search, single-key shortcuts, completed history, Karma/goals, templates | ✅ Done (Phase 4) | Fuzzy Command Palette (`Ctrl/Cmd+K`), configurable Todoist shortcuts & `?` cheat-sheet, Completed activity log, Karma/goals/streaks, vault-wide Label manager, Markdown task/project templates, extended settings & ARIA |
 | Virtualization for 10k+ tasks, conflict-retry hardening, full round-trip fuzz tests | 🔜 Planned (Phase 5) | — |
 | Multi-user assignees, cloud sync, Todoist API sync, email-to-task, mobile home widgets | ⛔ Out of Scope | Deliberately excluded (100% local Markdown) |
 
@@ -225,21 +225,30 @@ See [`docs/TODOIST_PARITY.md`](docs/TODOIST_PARITY.md) for the full technical de
 Configure under **Settings → TodoFlow**:
 - **Inbox file path**: Default `Inbox.md`.
 - **Projects folder**: Default `Projects`.
+- **Templates folder**: Default `Templates/TodoFlow`.
 - **Excluded folders**: Comma-separated list of folders skipped during vault scanning (default: `Templates, Archive, .trash`).
 - **Default project display mode**: Choose `List view` or `Kanban Board view` for new/unconfigured projects.
 - **Show completed tasks**: Toggle completed task visibility across views.
 - **Confirm before deleting tasks**: Require a second click to confirm task deletion.
+- **Week starts on Monday**, **Time format** (`24h` / `12h`), **Default priority** (`P1`–`P4`), **Default reminder** (e.g. `-30m` or `09:00`), **Smart date recognition toggle**, **Sub-task auto-complete behavior** (`ask` / `complete-all` / `parent-only`), **Theme accent** (`Todoist Red`, `Obsidian`, `Blue`, `Green`, `Purple`), **Daily/Weekly goals**, and **Configurable keyboard shortcuts**.
 
 ---
 
 ## Commands & Navigation
 
 - **Ribbon Icon**: Click the checkbox icon (*Open TodoFlow*) in Obsidian's left ribbon.
-- **Command Palette (`Ctrl+P` / `Cmd+P`)**:
+- **Command Palette Search (`Ctrl+K` / `Cmd+K`)**: Fuzzy search tasks, projects, labels, saved filters, and actions from anywhere in TodoFlow.
+- **Todoist Keyboard Shortcuts (`?` for cheat-sheet)**: `q` quick add, `a` add task, `j`/`k` navigate, `Enter` open details, `e` inline edit, `t` schedule Today, `d` date picker, `1`–`4` set priority, `x` multi-select, `Delete`/`#` delete, `g i` / `g t` / `g u` go to Inbox/Today/Upcoming, `Ctrl/Cmd+Z` undo.
+- **Obsidian Command Palette (`Ctrl+P` / `Cmd+P`)**:
   - `TodoFlow: Open Today view`
   - `TodoFlow: Open Inbox view`
   - `TodoFlow: Open Upcoming view`
   - `TodoFlow: Open Calendar view`
+  - `TodoFlow: Open Completed History view`
+  - `TodoFlow: Open Productivity & Karma view`
+  - `TodoFlow: Open Labels Management view`
+  - `TodoFlow: Open Templates view`
+  - `TodoFlow: Command Palette Search`
   - `TodoFlow: Quick Add Task`
   - `TodoFlow: Refresh Google, Outlook & Local Calendars`
   - `TodoFlow: Undo last task action`
@@ -298,6 +307,9 @@ src/
 │   ├── quickAddAutocomplete.ts   # #, @, / autocomplete triggers & highlight segment builder
 │   ├── filterQuery.ts            # Todoist filter query tokenizer, AST parser & evaluator
 │   ├── sortAndGroup.ts           # View sort & group bucketing (date, priority, label, project, added)
+│   ├── fuzzySearch.ts            # Fuzzy matcher & global command palette search
+│   ├── productivity.ts           # Daily/weekly goals, streaks & Karma calculator
+│   ├── templates.ts              # Task & project Markdown template instantiator
 │   └── reminders.ts              # Reminder trigger resolution & snooze calculation
 ├── calendar/
 │   ├── calendarManager.ts        # ICS & Google public India holiday sync manager
@@ -312,7 +324,9 @@ src/
 │   ├── TaskDetailModal.ts        # Full task detail editor (description, subtasks, metadata)
 │   ├── ParentCompleteModal.ts    # Prompt when completing a parent with open subtasks
 │   ├── FilterModal.ts            # Custom filter editor with live syntax validation
-│   └── ProjectModal.ts           # Project settings (rename/color/icon/archive/duplicate/delete) & prompts
+│   ├── ProjectModal.ts           # Project settings (rename/color/icon/archive/duplicate/delete) & prompts
+│   ├── CommandSearchModal.ts     # Global Ctrl/Cmd+K fuzzy search modal
+│   └── ShortcutCheatSheetModal.ts# Keyboard shortcuts reference modal (?)
 ├── settings/
 │   └── TaskflowSettingTab.ts     # Plugin settings tab
 ├── views/
@@ -332,5 +346,9 @@ src/
         ├── GroupedBoard.tsx      # Dynamic Group-by Kanban board for filters & grouped views
         ├── InlineTaskComposer.tsx# Inline NLP composer with highlighting, autocomplete & details row
         ├── UpcomingView.tsx      # Horizontal week strip + Overdue + 14-day agenda + Later view
+        ├── CompletedHistoryView.tsx # Completed tasks activity log & uncomplete
+        ├── ProductivityView.tsx  # Karma rank, daily/weekly goals, streaks & 7-day chart
+        ├── LabelsManagerView.tsx # Vault-wide label rename, recolor & delete with task preview
+        ├── TemplatesView.tsx     # Task & project Markdown templates with date offsets
         └── KanbanBoard.tsx       # Drag-and-drop Kanban columns synced to ## Headings
 ```

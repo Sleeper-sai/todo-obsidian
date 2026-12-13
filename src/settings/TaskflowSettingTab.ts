@@ -3,7 +3,13 @@ import type TaskflowPlugin from "../main";
 import {
   CalendarProviderLabel,
   CalendarSourceKind,
+  DEFAULT_SHORTCUTS,
+  Priority,
   ProjectDisplayMode,
+  ShortcutBindings,
+  SubtaskAutoCompleteBehavior,
+  ThemeAccent,
+  TimeFormat,
 } from "../types";
 
 export class TaskflowSettingTab extends PluginSettingTab {
@@ -115,6 +121,215 @@ export class TaskflowSettingTab extends PluginSettingTab {
             this.plugin.settings.confirmBeforeDelete = value;
             await this.plugin.saveSettings();
           })
+      );
+
+    new Setting(containerEl)
+      .setName("Templates folder")
+      .setDesc(
+        "Vault folder scanned for Markdown task and project templates."
+      )
+      .addText((text) =>
+        text
+          .setPlaceholder("Templates/TodoFlow")
+          .setValue(this.plugin.settings.templatesFolder)
+          .onChange(async (value) => {
+            this.plugin.settings.templatesFolder =
+              value.trim() || "Templates/TodoFlow";
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl).setName("Dates, Defaults & Theme").setHeading();
+
+    new Setting(containerEl)
+      .setName("Week starts on Monday")
+      .setDesc("Use Monday instead of Sunday as the first day of the week.")
+      .addToggle((toggle) =>
+        toggle
+          .setValue(this.plugin.settings.weekStartsOnMonday)
+          .onChange(async (value) => {
+            this.plugin.settings.weekStartsOnMonday = value;
+            await this.plugin.saveSettings();
+            this.plugin.store.refreshFromSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Time format")
+      .setDesc("Display task times in 24-hour or 12-hour AM/PM format.")
+      .addDropdown((dd) =>
+        dd
+          .addOption("24h", "24-hour (14:30)")
+          .addOption("12h", "12-hour (2:30 PM)")
+          .setValue(this.plugin.settings.timeFormat ?? "24h")
+          .onChange(async (val) => {
+            this.plugin.settings.timeFormat = val as TimeFormat;
+            await this.plugin.saveSettings();
+            this.plugin.store.refreshFromSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Default priority")
+      .setDesc("Priority assigned when Quick Add does not specify p1–p4.")
+      .addDropdown((dd) =>
+        dd
+          .addOption("4", "P4 (Normal)")
+          .addOption("3", "P3 (Medium)")
+          .addOption("2", "P2 (High)")
+          .addOption("1", "P1 (Urgent)")
+          .setValue(String(this.plugin.settings.defaultPriority ?? 4))
+          .onChange(async (val) => {
+            this.plugin.settings.defaultPriority = parseInt(val, 10) as Priority;
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Default reminder")
+      .setDesc(
+        "Optional default reminder applied when creating dated tasks without an explicit ! reminder (e.g. -30m or 09:00)."
+      )
+      .addText((text) =>
+        text
+          .setPlaceholder("-30m or 09:00")
+          .setValue(this.plugin.settings.defaultReminder ?? "")
+          .onChange(async (val) => {
+            this.plugin.settings.defaultReminder = val.trim() || null;
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Smart date recognition in Quick Add")
+      .setDesc(
+        "Automatically parse natural-language dates, times, and recurrence phrases while typing."
+      )
+      .addToggle((toggle) =>
+        toggle
+          .setValue(this.plugin.settings.smartDateRecognition ?? true)
+          .onChange(async (value) => {
+            this.plugin.settings.smartDateRecognition = value;
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Sub-task completion behavior")
+      .setDesc(
+        "What happens when completing a parent task that still has uncompleted subtasks."
+      )
+      .addDropdown((dd) =>
+        dd
+          .addOption("ask", "Ask every time")
+          .addOption("complete-all", "Always complete subtasks too")
+          .addOption("parent-only", "Complete parent task only")
+          .setValue(this.plugin.settings.subtaskAutoComplete ?? "ask")
+          .onChange(async (val) => {
+            this.plugin.settings.subtaskAutoComplete =
+              val as SubtaskAutoCompleteBehavior;
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Theme accent")
+      .setDesc("Accent palette used inside TodoFlow views.")
+      .addDropdown((dd) =>
+        dd
+          .addOption("todoist", "Todoist Red (#dc4c3e)")
+          .addOption("obsidian", "Obsidian Vault Accent")
+          .addOption("blue", "Ocean Blue (#246fe0)")
+          .addOption("green", "Forest Green (#058527)")
+          .addOption("purple", "Royal Purple (#692ec2)")
+          .setValue(this.plugin.settings.themeAccent ?? "todoist")
+          .onChange(async (val) => {
+            this.plugin.settings.themeAccent = val as ThemeAccent;
+            await this.plugin.saveSettings();
+            this.plugin.store.refreshFromSettings();
+          })
+      );
+
+    new Setting(containerEl).setName("Productivity Goals").setHeading();
+
+    new Setting(containerEl)
+      .setName("Daily task goal")
+      .setDesc("Target completed tasks per day for streaks and Karma.")
+      .addText((text) =>
+        text
+          .setValue(String(this.plugin.settings.dailyGoal ?? 5))
+          .onChange(async (val) => {
+            const n = parseInt(val, 10);
+            if (Number.isFinite(n) && n >= 1) {
+              this.plugin.settings.dailyGoal = n;
+              await this.plugin.saveSettings();
+            }
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Weekly task goal")
+      .setDesc("Target completed tasks per week.")
+      .addText((text) =>
+        text
+          .setValue(String(this.plugin.settings.weeklyGoal ?? 25))
+          .onChange(async (val) => {
+            const n = parseInt(val, 10);
+            if (Number.isFinite(n) && n >= 1) {
+              this.plugin.settings.weeklyGoal = n;
+              await this.plugin.saveSettings();
+            }
+          })
+      );
+
+    new Setting(containerEl).setName("Keyboard Shortcuts").setHeading();
+
+    const shortcuts: ShortcutBindings = {
+      ...DEFAULT_SHORTCUTS,
+      ...(this.plugin.settings.shortcuts ?? {}),
+    };
+    const shortcutLabels: { key: keyof ShortcutBindings; name: string }[] = [
+      { key: "quickAdd", name: "Open Quick Add modal" },
+      { key: "addTask", name: "Focus inline Add Task" },
+      { key: "nextTask", name: "Navigate next task" },
+      { key: "prevTask", name: "Navigate previous task" },
+      { key: "openDetail", name: "Open task details" },
+      { key: "edit", name: "Edit focused task inline" },
+      { key: "setToday", name: "Schedule focused task Today" },
+      { key: "datePicker", name: "Open Date Picker on focused task" },
+      { key: "toggleSelect", name: "Toggle select on focused task" },
+      { key: "deleteTask", name: "Delete focused task" },
+      { key: "cheatSheet", name: "Show keyboard shortcuts cheat-sheet" },
+    ];
+
+    for (const item of shortcutLabels) {
+      new Setting(containerEl)
+        .setName(item.name)
+        .addText((text) =>
+          text
+            .setValue(shortcuts[item.key])
+            .onChange(async (val) => {
+              const cleaned = val.trim();
+              if (!cleaned) return;
+              this.plugin.settings.shortcuts = {
+                ...DEFAULT_SHORTCUTS,
+                ...(this.plugin.settings.shortcuts ?? {}),
+                [item.key]: cleaned,
+              };
+              await this.plugin.saveSettings();
+            })
+        );
+    }
+
+    new Setting(containerEl)
+      .setName("Reset keyboard shortcuts")
+      .setDesc("Restore Todoist default single-key bindings.")
+      .addButton((btn) =>
+        btn.setButtonText("Reset defaults").onClick(async () => {
+          this.plugin.settings.shortcuts = { ...DEFAULT_SHORTCUTS };
+          await this.plugin.saveSettings();
+          this.display();
+        })
       );
 
     new Setting(containerEl)

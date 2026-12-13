@@ -26,21 +26,30 @@ const RECURRENCE_PRESETS = [
   { label: "Custom...", value: "__custom__" },
 ];
 
+export interface QuickAddModalOptions {
+  weekStartsOnMonday?: boolean;
+  smartDateRecognition?: boolean;
+  defaultPriority?: Priority;
+}
+
 export class QuickAddModal extends Modal {
   private store: TaskStore;
   private defaultView?: ViewType;
   private defaultSection?: string | null;
+  private options: QuickAddModalOptions;
 
   constructor(
     app: App,
     store: TaskStore,
     defaultView?: ViewType,
-    defaultSection?: string | null
+    defaultSection?: string | null,
+    options: QuickAddModalOptions = {}
   ) {
     super(app);
     this.store = store;
     this.defaultView = defaultView;
     this.defaultSection = defaultSection ?? null;
+    this.options = options;
   }
 
   onOpen(): void {
@@ -319,7 +328,12 @@ export class QuickAddModal extends Modal {
     const resolveEffectiveFields = () => {
       const raw = inputEl.value;
       const knownNames = snapshot.projects.map((p) => p.name);
-      const parsed = parseQuickAdd(raw, { knownProjectNames: knownNames });
+      const parsed = parseQuickAdd(raw, {
+        knownProjectNames: knownNames,
+        weekStartsOnMonday: this.options.weekStartsOnMonday ?? true,
+        smartDateRecognition: this.options.smartDateRecognition ?? true,
+        defaultPriority: this.options.defaultPriority ?? 4,
+      });
 
       const effectiveDueDate = dateInput.value || parsed.dueDate || null;
       const effectiveDueTime = timeInput.value || parsed.dueTime || null;

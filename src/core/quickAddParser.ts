@@ -69,6 +69,8 @@ export interface QuickAddContext {
   today?: Date;
   knownProjectNames?: string[];
   weekStartsOnMonday?: boolean;
+  smartDateRecognition?: boolean;
+  defaultPriority?: Priority;
 }
 
 function getNextWeekdayDate(
@@ -161,6 +163,7 @@ export function parseQuickAdd(
   const now = context.today ?? new Date();
   const todayStr = getTodayStr(now);
   const weekStartsOnMonday = context.weekStartsOnMonday ?? true;
+  const smartDateRecognition = context.smartDateRecognition ?? true;
   const knownProjects = (context.knownProjectNames ?? []).map((n) =>
     n.toLowerCase()
   );
@@ -180,7 +183,7 @@ export function parseQuickAdd(
     working = maskRange(working, start, end);
   };
 
-  let priority: Priority = 4;
+  let priority: Priority = context.defaultPriority ?? 4;
   let dueDate: string | null = null;
   let dueTime: string | null = null;
   let deadline: string | null = null;
@@ -360,7 +363,7 @@ export function parseQuickAdd(
   }
 
   // 6. Recurrence phrases BEFORE durations ("for 5 times") & single date words
-  {
+  if (smartDateRecognition) {
     const tailCond = `(?:\\s+until\\s+\\d{4}-\\d{2}-\\d{2}|\\s+for\\s+\\d+\\s+times?|\\s+when\\s+done)*`;
     const recurrencePatterns: RegExp[] = [
       new RegExp(
@@ -434,7 +437,7 @@ export function parseQuickAdd(
   }
 
   // 8. Relative "in N hours/minutes" (sets both date & time!)
-  {
+  if (smartDateRecognition) {
     const inHoursMatch =
       /(?:^|\s)(in\s+(\d+)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes))(?=\s|$)/i.exec(
         working
@@ -453,7 +456,7 @@ export function parseQuickAdd(
   }
 
   // 9. Explicit Times ("at 2pm", "3pm", "at 14:30", "9:30am")
-  if (!dueTime) {
+  if (smartDateRecognition && !dueTime) {
     const ampmMatch =
       /(?:^|\s)((?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm))(?=\s|$)/i.exec(
         working
@@ -467,7 +470,7 @@ export function parseQuickAdd(
       }
     }
   }
-  if (!dueTime) {
+  if (smartDateRecognition && !dueTime) {
     const t24Match = /(?:^|\s)(at\s+(\d{1,2}):(\d{2}))(?=\s|$)/i.exec(working);
     if (t24Match) {
       const parsed = parseTimeString(t24Match[2], t24Match[3], undefined);
@@ -481,7 +484,7 @@ export function parseQuickAdd(
 
   // 10. Dates
   // YYYY-MM-DD
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const isoMatch = /(?:^|\s)(\d{4}-\d{2}-\d{2})(?=\s|$)/.exec(working);
     if (isoMatch && parseLocalDate(isoMatch[1])) {
       dueDate = isoMatch[1];
@@ -491,7 +494,7 @@ export function parseQuickAdd(
   }
 
   // in N days/weeks/months
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const relMatch =
       /(?:^|\s)(in\s+(\d+)\s+(day|days|week|weeks|month|months))(?=\s|$)/i.exec(
         working
@@ -508,7 +511,7 @@ export function parseQuickAdd(
   }
 
   // tonight
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const m = /(?:^|\s)(tonight)(?=\s|$)/i.exec(working);
     if (m) {
       dueDate = todayStr;
@@ -519,7 +522,7 @@ export function parseQuickAdd(
   }
 
   // today / tomorrow
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const m = /(?:^|\s)(today|tod)(?=\s|$)/i.exec(working);
     if (m) {
       dueDate = todayStr;
@@ -527,7 +530,7 @@ export function parseQuickAdd(
       claim(start, start + m[1].length, "date");
     }
   }
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const m = /(?:^|\s)(tomorrow|tom|tmrw)(?=\s|$)/i.exec(working);
     if (m) {
       dueDate = addDays(todayStr, 1);
@@ -537,7 +540,7 @@ export function parseQuickAdd(
   }
 
   // this weekend
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const m = /(?:^|\s)(this\s+weekend)(?=\s|$)/i.exec(working);
     if (m) {
       dueDate = getThisWeekendDate(todayStr);
@@ -547,7 +550,7 @@ export function parseQuickAdd(
   }
 
   // next week / next month / end of month
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const m = /(?:^|\s)(next\s+week)(?=\s|$)/i.exec(working);
     if (m) {
       dueDate = getNextWeekDate(todayStr, weekStartsOnMonday);
@@ -555,7 +558,7 @@ export function parseQuickAdd(
       claim(start, start + m[1].length, "date");
     }
   }
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const m = /(?:^|\s)(next\s+month)(?=\s|$)/i.exec(working);
     if (m) {
       dueDate = getNextMonthStartDate(todayStr);
@@ -563,7 +566,7 @@ export function parseQuickAdd(
       claim(start, start + m[1].length, "date");
     }
   }
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const m = /(?:^|\s)(end\s+of\s+(?:the\s+)?month|eom)(?=\s|$)/i.exec(working);
     if (m) {
       dueDate = getEndOfMonthDate(todayStr);
@@ -573,7 +576,7 @@ export function parseQuickAdd(
   }
 
   // next/this <weekday> / <weekday>
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const wdRegex = new RegExp(
       `(?:^|\\s)((?:(next|this)\\s+)?(${weekdayPattern}))(?=\\s|$)`,
       "i"
@@ -589,7 +592,7 @@ export function parseQuickAdd(
   }
 
   // Month Day [Year] ("jan 15", "jan 15 2027") or Day Month [Year] ("15 jan 2027")
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const mdyRegex = new RegExp(
       `(?:^|\\s)((${monthPattern})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?)(?=\\s|$)`,
       "i"
@@ -614,7 +617,7 @@ export function parseQuickAdd(
     }
   }
 
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const dmyRegex = new RegExp(
       `(?:^|\\s)((\\d{1,2})(?:st|nd|rd|th)?\\s+(${monthPattern})(?:,?\\s+(\\d{4}))?)(?=\\s|$)`,
       "i"
@@ -640,7 +643,7 @@ export function parseQuickAdd(
   }
 
   // Ordinal day of month: "(on the) 15th", "1st", "22nd"
-  if (!dueDate) {
+  if (smartDateRecognition && !dueDate) {
     const ordMatch =
       /(?:^|\s)((?:on\s+(?:the\s+)?)?(\d{1,2})(?:st|nd|rd|th))(?=\s|$)/i.exec(
         working

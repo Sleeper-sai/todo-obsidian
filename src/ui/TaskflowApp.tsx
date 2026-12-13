@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
@@ -31,6 +31,7 @@ import { ProjectSettingsModal, TextPromptModal } from "../modals/ProjectModal";
 import { TaskStoreSnapshot } from "../store/taskStore";
 import { ToastState } from "../store/undoManager";
 import {
+  DEFAULT_SHORTCUTS,
   CalendarEvent,
   CalendarTodo,
   Priority,
@@ -42,13 +43,17 @@ import {
 } from "../types";
 import { BulkActionBar } from "./components/BulkActionBar";
 import { CalendarEventStrip } from "./components/CalendarEventStrip";
+import { CompletedHistoryView } from "./components/CompletedHistoryView";
 import { DatePickerPopover } from "./components/DatePickerPopover";
 import { GroupedBoard } from "./components/GroupedBoard";
 import { InlineTaskComposer } from "./components/InlineTaskComposer";
 import { KanbanBoard } from "./components/KanbanBoard";
+import { LabelsManagerView } from "./components/LabelsManagerView";
+import { ProductivityView } from "./components/ProductivityView";
 import { Sidebar } from "./components/Sidebar";
 import { TaskCalendarLayout } from "./components/TaskCalendarLayout";
 import { TaskRow } from "./components/TaskRow";
+import { TemplatesView } from "./components/TemplatesView";
 import { UndoToast } from "./components/UndoToast";
 import { UpcomingView } from "./components/UpcomingView";
 import { ViewOptionsPopover } from "./components/ViewOptionsPopover";
@@ -65,6 +70,14 @@ function getViewKey(v: ViewType): string {
       return "calendar";
     case "filters":
       return "filters";
+    case "completed":
+      return "completed";
+    case "productivity":
+      return "productivity";
+    case "labels-manager":
+      return "labels-manager";
+    case "templates":
+      return "templates";
     case "custom-filter":
       return `filter:${v.filterId}`;
     case "priority":
@@ -111,6 +124,15 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
   const [draggingTask, setDraggingTask] = useState<TaskItem | null>(null);
   const [dragOverSection, setDragOverSection] = useState<string | null>(null);
   const [overdueRescheduleOpen, setOverdueRescheduleOpen] = useState(false);
+  const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
+  const [composerOpenSignal, setComposerOpenSignal] = useState(0);
+  const [externalRowAction, setExternalRowAction] = useState<{
+    taskId: string;
+    mode: "date" | "edit";
+    seq: number;
+  } | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const gChordAtRef = useRef<number>(0);
 
   useEffect(() => {
     return plugin.store.subscribe(setSnapshot);
@@ -146,9 +168,16 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     });
   }, [snapshot.tasks]);
 
-  // Undo / Redo keyboard shortcuts inside Taskflow view
+  // Keyboard shortcuts inside TodoFlow view (Undo/Redo, Ctrl/Cmd+K, Todoist keys)
   useEffect(() => {
+    const shortcuts = {
+      ...DEFAULT_SHORTCUTS,
+      ...(plugin.settings.shortcuts ?? {}),
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector(".modal-container")) return;
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -159,24 +188,152 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       ) {
         return;
       }
-      if (e.key === "Escape" && selectedIds.size > 0) {
-        setSelectedIds(new Set());
+
+      const mod = e.metaKey || e.ctrlKey;
+      const lower = e.key.toLowerCase();
+
+      if (mod && lower === "k") {
+        e.preventDefault();
+        plugin.openCommandSearch((v) => setActiveView(v));
         return;
       }
-      const mod = e.metaKey || e.ctrlKey;
-      if (!mod) return;
-      const key = e.key.toLowerCase();
-      if (key === "z" && !e.shiftKey) {
+      if (mod && lower === "z" && !e.shiftKey) {
         e.preventDefault();
         void plugin.store.undo();
-      } else if ((key === "z" && e.shiftKey) || key === "y") {
+        return;
+      }
+      if ((mod && lower === "z" && e.shiftKey) || (mod && lower === "y")) {
         e.preventDefault();
         void plugin.store.redo();
+        return;
+      }
+      if (mod || e.altKey) return;
+
+      if (e.key === "Escape") {
+        if (selectedIds.size > 0) setSelectedIds(new Set());
+        setViewOptionsOpen(false);
+        return;
+      }
+
+      // Two-key `g i` / `g t` / `g u` navigation chord
+      const nowMs = Date.now();
+      if (nowMs - gChordAtRef.current < 900) {
+        gChordAtRef.current = 0;
+        if (lower === "i") {
+          e.preventDefault();
+          setActiveView({ kind: "inbox" });
+          return;
+        }
+        if (lower === "t") {
+          e.preventDefault();
+          setActiveView({ kind: "today" });
+          return;
+        }
+        if (lower === "u") {
+          e.preventDefault();
+          setActiveView({ kind: "upcoming" });
+          return;
+        }
+      }
+      if (lower === "g" && !e.shiftKey) {
+        gChordAtRef.current = nowMs;
+        return;
+      }
+
+      const matchBind = (bind: string) =>
+        e.key === bind || lower === bind.toLowerCase();
+
+      if (matchBind(shortcuts.cheatSheet)) {
+        e.preventDefault();
+        plugin.openShortcutsModal();
+        return;
+      }
+      if (matchBind(shortcuts.quickAdd)) {
+        e.preventDefault();
+        plugin.openQuickAdd(activeView);
+        return;
+      }
+      if (matchBind(shortcuts.addTask)) {
+        e.preventDefault();
+        setComposerOpenSignal((s) => s + 1);
+        return;
+      }
+
+      // Task navigation (`j` / `k`)
+      const rowNodes = Array.from(
+        shellRef.current?.querySelectorAll<HTMLElement>("[data-task-id]") ?? []
+      );
+      const visibleIds = rowNodes
+        .map((n) => n.dataset.taskId)
+        .filter((id): id is string => Boolean(id));
+
+      if (matchBind(shortcuts.nextTask) && visibleIds.length > 0) {
+        e.preventDefault();
+        const currIdx = focusedTaskId ? visibleIds.indexOf(focusedTaskId) : -1;
+        const nextId =
+          visibleIds[Math.min(visibleIds.length - 1, currIdx + 1)];
+        setFocusedTaskId(nextId);
+        rowNodes[visibleIds.indexOf(nextId)]?.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (matchBind(shortcuts.prevTask) && visibleIds.length > 0) {
+        e.preventDefault();
+        const currIdx = focusedTaskId
+          ? visibleIds.indexOf(focusedTaskId)
+          : visibleIds.length;
+        const prevId = visibleIds[Math.max(0, currIdx - 1)];
+        setFocusedTaskId(prevId);
+        rowNodes[visibleIds.indexOf(prevId)]?.scrollIntoView({ block: "nearest" });
+        return;
+      }
+
+      const focusedTask = focusedTaskId
+        ? snapshot.tasks.find((t) => t.id === focusedTaskId) ?? null
+        : null;
+      if (!focusedTask) return;
+
+      if (matchBind(shortcuts.openDetail)) {
+        e.preventDefault();
+        plugin.openTaskDetail(focusedTask);
+      } else if (matchBind(shortcuts.setToday)) {
+        e.preventDefault();
+        void plugin.store.updateTask(focusedTask, { dueDate: getTodayStr() });
+      } else if (matchBind(shortcuts.datePicker)) {
+        e.preventDefault();
+        setExternalRowAction((prev) => ({
+          taskId: focusedTask.id,
+          mode: "date",
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+      } else if (matchBind(shortcuts.edit)) {
+        e.preventDefault();
+        setExternalRowAction((prev) => ({
+          taskId: focusedTask.id,
+          mode: "edit",
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+      } else if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") {
+        e.preventDefault();
+        void plugin.store.updateTask(focusedTask, {
+          priority: parseInt(e.key, 10) as Priority,
+        });
+      } else if (matchBind(shortcuts.toggleSelect)) {
+        e.preventDefault();
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(focusedTask.id)) next.delete(focusedTask.id);
+          else next.add(focusedTask.id);
+          return next;
+        });
+      } else if (matchBind(shortcuts.deleteTask) || e.key === "#") {
+        e.preventDefault();
+        void plugin.store.deleteTask(focusedTask);
       }
     };
+
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [plugin, selectedIds.size]);
+  }, [plugin, selectedIds.size, activeView, focusedTaskId, snapshot.tasks]);
 
   const { taskById, subtaskStatsMap } = useMemo(() => {
     const byId = new Map<string, TaskItem>();
@@ -301,6 +458,15 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         .getDescendantTasks(task)
         .filter((c) => !c.completed);
       if (openChildren.length > 0) {
+        const behavior = plugin.settings.subtaskAutoComplete ?? "ask";
+        if (behavior === "complete-all") {
+          await plugin.store.toggleTask(task, { completeChildren: true });
+          return;
+        }
+        if (behavior === "parent-only") {
+          await plugin.store.toggleTask(task, { completeChildren: false });
+          return;
+        }
         new ParentCompleteModal(
           plugin.app,
           task,
@@ -425,7 +591,15 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       subtaskCount={subtaskStatsMap.get(task.id)}
       isCollapsed={collapsedIds.has(task.id)}
       isDragging={draggingTask?.id === task.id}
+      isKeyboardFocused={focusedTaskId === task.id}
       weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
+      timeFormat={plugin.settings.timeFormat ?? "24h"}
+      labelColors={plugin.settings.labelColors ?? {}}
+      externalAction={
+        externalRowAction && externalRowAction.taskId === task.id
+          ? { mode: externalRowAction.mode, seq: externalRowAction.seq }
+          : null
+      }
       onToggleCollapse={handleToggleCollapse}
       onToggleSelect={(t, shift) => handleToggleSelect(t, shift, visibleList)}
       onOpenDetail={handleOpenDetail}
@@ -488,6 +662,14 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         return "Calendar";
       case "filters":
         return "Filters & Labels";
+      case "completed":
+        return "Completed History";
+      case "productivity":
+        return "Productivity & Karma";
+      case "labels-manager":
+        return "Manage Labels";
+      case "templates":
+        return "Templates";
       case "custom-filter":
         return activeFilter?.name ?? "Filter";
       case "priority":
@@ -606,6 +788,10 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
             defaultFilePath={options?.defaultFilePath ?? null}
             defaultDueDate={selectedDate ?? options?.defaultDueDate ?? null}
             defaultLabel={options?.defaultLabel ?? null}
+            smartDateRecognition={plugin.settings.smartDateRecognition ?? true}
+            defaultPriority={plugin.settings.defaultPriority ?? 4}
+            weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
+            openSignal={composerOpenSignal}
             onAdd={handleAddTask}
           />
         </div>
@@ -1041,6 +1227,69 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       );
     }
 
+    if (activeView.kind === "completed") {
+      return (
+        <CompletedHistoryView
+          tasks={snapshot.tasks}
+          projects={snapshot.projects}
+          projectNameMap={projectNameMap}
+          weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
+          onUncomplete={(t) => plugin.store.toggleTask(t)}
+          onOpenNote={handleOpenNote}
+          onOpenDetail={handleOpenDetail}
+        />
+      );
+    }
+
+    if (activeView.kind === "productivity") {
+      return (
+        <ProductivityView
+          tasks={snapshot.tasks}
+          weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
+          dailyGoal={plugin.settings.dailyGoal ?? 5}
+          weeklyGoal={plugin.settings.weeklyGoal ?? 25}
+          onOpenHistory={() => setActiveView({ kind: "completed" })}
+        />
+      );
+    }
+
+    if (activeView.kind === "labels-manager") {
+      return (
+        <LabelsManagerView
+          labels={snapshot.labels}
+          tasks={snapshot.tasks}
+          labelColors={plugin.settings.labelColors ?? {}}
+          onSelectLabel={(lbl) => setActiveView({ kind: "label", label: lbl })}
+          onSetColor={(lbl, c) => plugin.store.setLabelColor(lbl, c)}
+          onRenameLabel={(o, n) => plugin.store.renameLabelVaultWide(o, n)}
+          onDeleteLabel={(lbl) => plugin.store.deleteLabelVaultWide(lbl)}
+        />
+      );
+    }
+
+    if (activeView.kind === "templates") {
+      return (
+        <TemplatesView
+          templatesFolder={
+            plugin.settings.templatesFolder || "Templates/TodoFlow"
+          }
+          projects={snapshot.projects}
+          inboxPath={plugin.settings.inboxPath}
+          listTemplates={() => plugin.store.listTemplateFiles()}
+          readTemplate={(f) => plugin.store.readTemplateContent(f)}
+          onInstantiateTasks={(f, targetPath, sec, offset) =>
+            plugin.store.instantiateTaskTemplate(f, targetPath, sec, offset)
+          }
+          onInstantiateProject={(f, name, offset) =>
+            plugin.store.instantiateProjectTemplate(f, name, offset)
+          }
+          onOpenProject={(fp) =>
+            setActiveView({ kind: "project", filePath: fp })
+          }
+        />
+      );
+    }
+
     if (activeView.kind === "custom-filter") {
       if (!activeFilter) {
         return (
@@ -1460,13 +1709,30 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     return null;
   };
 
+  const completedTodayCount = useMemo(
+    () =>
+      snapshot.tasks.filter(
+        (t) => t.completed && t.completedDate === today
+      ).length,
+    [snapshot.tasks, today]
+  );
+
   return (
-    <div className="tf-shell">
+    <div
+      ref={shellRef}
+      className="tf-shell"
+      data-tf-accent={plugin.settings.themeAccent ?? "todoist"}
+      role="application"
+      aria-label="TodoFlow task workspace"
+    >
       {sidebarOpen && (
         <Sidebar
           snapshot={snapshot}
           savedFilters={savedFilters}
           projectsFolder={plugin.settings.projectsFolder}
+          labelColors={plugin.settings.labelColors ?? {}}
+          dailyGoal={plugin.settings.dailyGoal ?? 5}
+          completedTodayCount={completedTodayCount}
           calendarEvents={calSnapshot.events}
           calendarTodos={visibleCalendarTodos}
           calendarCount={calSnapshot.events.length + calSnapshot.todos.filter((t) => !t.completed).length}
@@ -1485,6 +1751,10 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
             setActiveView(v);
           }}
           onOpenQuickAdd={() => plugin.openQuickAdd(activeView)}
+          onOpenCommandSearch={() =>
+            plugin.openCommandSearch((v) => setActiveView(v))
+          }
+          onOpenShortcuts={() => plugin.openShortcutsModal()}
           onCreateProject={async (name, mode, parentFolder) => {
             const created = await plugin.store.createProject(
               name,

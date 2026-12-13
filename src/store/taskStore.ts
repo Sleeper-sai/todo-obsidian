@@ -4,6 +4,7 @@ import {
   addSubtaskToContent,
   appendTaskToContent,
   changeTaskIndentInContent,
+  deleteLabelInContent,
   deleteTaskInContent,
   duplicateTaskInContent,
   ensureTaskBlockIdInContent,
@@ -12,6 +13,7 @@ import {
   moveTaskToSectionInContent,
   ParsedFileResult,
   parseMarkdownFile,
+  renameLabelInContent,
   renameSectionInContent,
   reorderSectionInContent,
   reorderTaskInContent,
@@ -23,6 +25,7 @@ import {
   updateTaskInContent,
 } from "../core/markdownParser";
 import { getTodayStr } from "../core/dateUtils";
+import { instantiateTemplateContent } from "../core/templates";
 import {
   Priority,
   ProjectDisplayMode,
@@ -418,16 +421,24 @@ export class TaskStore {
       ? normalizePath(params.filePath)
       : normalizePath(this.getSettings().inboxPath || "Inbox.md");
 
+    const settings = this.getSettings();
+    const effectiveReminder =
+      params.reminder !== undefined
+        ? params.reminder
+        : params.dueDate && settings.defaultReminder
+          ? settings.defaultReminder
+          : null;
+
     const file = await this.ensureFile(targetPath, "");
     const taskLine = serializeTaskLine({
       completed: false,
       title: params.title,
-      priority: params.priority ?? 4,
+      priority: params.priority ?? settings.defaultPriority ?? 4,
       dueDate: params.dueDate ?? null,
       dueTime: params.dueTime ?? null,
       deadline: params.deadline ?? null,
       durationMinutes: params.durationMinutes ?? null,
-      reminder: params.reminder ?? null,
+      reminder: effectiveReminder,
       createdDate: getTodayStr(),
       recurrence: params.recurrence ?? null,
       labels: params.labels ?? [],
@@ -1095,6 +1106,175 @@ export class TaskStore {
     settings.projectViewModes[filePath] = mode;
     await this.saveSettings();
     this.rebuildSnapshot(this.snapshot.isLoaded);
+  }
+
+  getTasksWithLabel(label: string): TaskItem[] {
+    const target = label.replace(/^#/, "").trim().toLowerCase();
+    return this.snapshot.tasks.filter((t) =>
+      t.labels.some((l) => l.toLowerCase() === target)
+    );
+  }
+
+  getLabelColor(label: string): string | null {
+    const colors = this.getSettings().labelColors ?? {};
+    return colors[label.toLowerCase()] ?? null;
+  }
+
+  async setLabelColor(label: string, color: string | null): Promise<void> {
+    const settings = this.getSettings();
+    if (!settings.labelColors) settings.labelColors = {};
+    const key = label.replace(/^#/, "").trim().toLowerCase();
+    if (color) {
+      settings.labelColors[key] = color;
+    } else {
+      delete settings.labelColors[key];
+    }
+    await this.saveSettings();
+    this.emit();
+  }
+
+  async renameLabelVaultWide(
+    oldLabel: string,
+    newLabel: string
+  ): Promise<number> {
+    const cleanOld = oldLabel.replace(/^#/, "").trim();
+    const cleanNew = newLabel.replace(/^#/, "").trim();
+    if (!cleanOld || !cleanNew) return 0;
+
+    const affected = this.getTasksWithLabel(cleanOld);
+    const filePaths = Array.from(new Set(affected.map((t) => t.filePath)));
+    const patches: FilePatchSnapshot[] = [];
+
+    for (const fp of filePaths) {
+      const file = this.app.vault.getAbstractFileByPath(fp);
+      if (!(file instanceof TFile)) continue;
+      const patch = await this.processFileWithSnapshot(file, (content) =>
+        renameLabelInContent(content, cleanOld, cleanNew)
+      );
+      if (patch) patches.push(patch);
+    }
+
+    const settings = this.getSettings();
+    const oldColor = settings.labelColors?.[cleanOld.toLowerCase()];
+    if (oldColor) {
+      delete settings.labelColors[cleanOld.toLowerCase()];
+      settings.labelColors[cleanNew.toLowerCase()] = oldColor;
+      await this.saveSettings();
+    }
+
+    if (patches.length > 0) {
+      this.undoManager.push(`Renamed #${cleanOld} to #${cleanNew}`, patches);
+    }
+    return affected.length;
+  }
+
+  async deleteLabelVaultWide(label: string): Promise<number> {
+    const clean = label.replace(/^#/, "").trim();
+    if (!clean) return 0;
+
+    const affected = this.getTasksWithLabel(clean);
+    const filePaths = Array.from(new Set(affected.map((t) => t.filePath)));
+    const patches: FilePatchSnapshot[] = [];
+
+    for (const fp of filePaths) {
+      const file = this.app.vault.getAbstractFileByPath(fp);
+      if (!(file instanceof TFile)) continue;
+      const patch = await this.processFileWithSnapshot(file, (content) =>
+        deleteLabelInContent(content, clean)
+      );
+      if (patch) patches.push(patch);
+    }
+
+    const settings = this.getSettings();
+    if (settings.labelColors?.[clean.toLowerCase()]) {
+      delete settings.labelColors[clean.toLowerCase()];
+      await this.saveSettings();
+    }
+
+    if (patches.length > 0) {
+      this.undoManager.push(`Deleted label #${clean}`, patches);
+    }
+    return affected.length;
+  }
+
+  listTemplateFiles(): TFile[] {
+    const folder = normalizePath(
+      this.getSettings().templatesFolder || "Templates/TodoFlow"
+    );
+    const prefix = `${folder}/`;
+    return this.app.vault
+      .getMarkdownFiles()
+      .filter((f) => f.path.startsWith(prefix))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  }
+
+  async readTemplateContent(file: TFile): Promise<string> {
+    return await this.app.vault.cachedRead(file);
+  }
+
+  async instantiateProjectTemplate(
+    templateFile: TFile,
+    projectName: string,
+    dayOffset = 0
+  ): Promise<ProjectInfo | null> {
+    const clean = projectName.replace(/[\\/:*?"<>|]/g, "-").trim();
+    if (!clean) return null;
+
+    const raw = await this.app.vault.cachedRead(templateFile);
+    const rendered = instantiateTemplateContent(raw, {
+      baseDate: getTodayStr(),
+      dayOffset,
+      projectTitle: clean,
+    });
+
+    const folder = normalizePath(this.getSettings().projectsFolder || "Projects");
+    const filePath = normalizePath(`${folder}/${clean}.md`);
+    const created = await this.ensureFile(filePath, rendered);
+    await this.handleFileCreatedOrModified(created);
+    this.rebuildSnapshot(true);
+    return (
+      this.snapshot.projects.find((p) => p.filePath === filePath) ?? null
+    );
+  }
+
+  async instantiateTaskTemplate(
+    templateFile: TFile,
+    targetFilePath: string,
+    targetSection: string | null,
+    dayOffset = 0
+  ): Promise<number> {
+    const raw = await this.app.vault.cachedRead(templateFile);
+    const rendered = instantiateTemplateContent(raw, {
+      baseDate: getTodayStr(),
+      dayOffset,
+    });
+    const parsed = parseMarkdownFile(templateFile.path, rendered);
+    const rootTasks = parsed.tasks.filter((t) => t.parentId === null);
+    if (rootTasks.length === 0) return 0;
+
+    const lines = rendered.split(/\r?\n/);
+    const normTarget = normalizePath(targetFilePath);
+    const file = await this.ensureFile(normTarget, "");
+
+    const patch = await this.processFileWithSnapshot(file, (content) => {
+      let next = content;
+      for (const t of rootTasks) {
+        const block = lines
+          .slice(t.lineNumber, t.blockEndLine + 1)
+          .map((l) => l.slice(t.indent.length))
+          .join("\n");
+        next = appendTaskToContent(next, block, targetSection);
+      }
+      return next;
+    });
+
+    if (patch) {
+      this.undoManager.push(
+        `Applied template "${templateFile.basename}"`,
+        [patch]
+      );
+    }
+    return parsed.tasks.length;
   }
 
   async openTaskInNote(task: TaskItem): Promise<void> {

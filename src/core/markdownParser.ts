@@ -1397,3 +1397,96 @@ export function reorderSectionInContent(
   lines.splice(insertAt, 0, ...srcBlock);
   return lines.join(newline);
 }
+
+/**
+ * Renames a `#label` across all task lines (outside fenced code blocks) in a Markdown note.
+ */
+export function renameLabelInContent(
+  content: string,
+  oldLabel: string,
+  newLabel: string
+): string {
+  const cleanOld = oldLabel.replace(/^#/, "").trim();
+  const cleanNew = newLabel.replace(/^#/, "").trim();
+  if (!cleanOld || !cleanNew || cleanOld.toLowerCase() === cleanNew.toLowerCase()) {
+    return content;
+  }
+
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/);
+  let changed = false;
+  let inFence = false;
+  let fenceMarker = "";
+
+  const escapedOld = cleanOld.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tagPattern = new RegExp(`(^|\\s)#${escapedOld}(?=\\s|$)`, "gi");
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const fm = FENCE_REGEX.exec(line);
+    if (fm) {
+      const m = fm[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceMarker = m;
+      } else if (m === fenceMarker) {
+        inFence = false;
+        fenceMarker = "";
+      }
+      continue;
+    }
+    if (inFence || !TASK_LINE_REGEX.test(line)) continue;
+
+    const updated = line.replace(tagPattern, `$1#${cleanNew}`);
+    if (updated !== line) {
+      lines[i] = updated;
+      changed = true;
+    }
+  }
+
+  return changed ? lines.join(newline) : content;
+}
+
+/**
+ * Deletes a `#label` from all task lines (outside fenced code blocks) in a Markdown note.
+ */
+export function deleteLabelInContent(content: string, label: string): string {
+  const clean = label.replace(/^#/, "").trim();
+  if (!clean) return content;
+
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/);
+  let changed = false;
+  let inFence = false;
+  let fenceMarker = "";
+
+  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tagPattern = new RegExp(`(^|\\s)#${escaped}(?=\\s|$)`, "gi");
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const fm = FENCE_REGEX.exec(line);
+    if (fm) {
+      const m = fm[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceMarker = m;
+      } else if (m === fenceMarker) {
+        inFence = false;
+        fenceMarker = "";
+      }
+      continue;
+    }
+    if (inFence || !TASK_LINE_REGEX.test(line)) continue;
+
+    const updated = line.replace(tagPattern, "$1").replace(/ {2,}/g, (m, offset: number) =>
+      offset === 0 ? m : " "
+    ).trimEnd();
+    if (updated !== line) {
+      lines[i] = updated;
+      changed = true;
+    }
+  }
+
+  return changed ? lines.join(newline) : content;
+}

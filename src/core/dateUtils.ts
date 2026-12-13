@@ -214,3 +214,22 @@ export function parseDurationText(raw: string): number | null {
   const total = hours * 60 + mins;
   return total > 0 ? total : null;
 }
+
+/**
+ * Formats an "HH:mm" 24-hour time string in either 24h or 12h AM/PM display format.
+ */
+export function formatDisplayTime(
+  hhmm: string | null,
+  format: "24h" | "12h" = "24h"
+): string {
+  if (!hhmm) return "";
+  if (format === "24h") return hhmm;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return hhmm;
+  let hour = parseInt(m[1], 10);
+  const min = m[2];
+  const suffix = hour >= 12 ? "PM" : "AM";
+  if (hour === 0) hour = 12;
+  else if (hour > 12) hour -= 12;
+  return `${hour}:${min} ${suffix}`;
+}

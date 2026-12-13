@@ -3150,3 +3150,532 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* ==========================================================================
+   Phase 4: Theme Accents, Command Search, Shortcuts, History, Karma, Labels, Templates
+   ========================================================================== */
+
+.tf-shell[data-tf-accent="todoist"] {
+  --interactive-accent: #dc4c3e;
+  --interactive-accent-rgb: 220, 76, 62;
+}
+
+.tf-shell[data-tf-accent="blue"] {
+  --interactive-accent: #246fe0;
+  --interactive-accent-rgb: 36, 111, 224;
+}
+
+.tf-shell[data-tf-accent="green"] {
+  --interactive-accent: #058527;
+  --interactive-accent-rgb: 5, 133, 39;
+}
+
+.tf-shell[data-tf-accent="purple"] {
+  --interactive-accent: #692ec2;
+  --interactive-accent-rgb: 105, 46, 194;
+}
+
+.tf-task-row.is-keyboard-focused {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -1px;
+  border-radius: 6px;
+}
+
+.tf-kbd,
+.tf-kbd-mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-monospace);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+}
+
+.tf-kbd-mini {
+  font-size: 10px;
+  padding: 1px 4px;
+}
+
+/* Command Palette Modal */
+.tf-cmd-modal-container .modal {
+  width: 600px;
+  max-width: 92vw;
+}
+
+.tf-cmd-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tf-cmd-input {
+  width: 100%;
+  font-size: 15px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.tf-cmd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+.tf-cmd-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tf-cmd-item:hover,
+.tf-cmd-item.is-active {
+  background: var(--background-modifier-hover);
+}
+
+.tf-cmd-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  min-width: 56px;
+  text-align: center;
+}
+
+.tf-cmd-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.tf-cmd-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tf-cmd-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tf-cmd-empty {
+  padding: 20px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* Shortcut Cheat Sheet */
+.tf-shortcut-group {
+  margin-bottom: 14px;
+}
+
+.tf-shortcut-group-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 0 0 6px;
+}
+
+.tf-shortcut-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tf-shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.tf-shortcut-desc {
+  color: var(--text-normal);
+}
+
+/* Completed History */
+.tf-history-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.tf-history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.tf-history-check {
+  color: #058527;
+  flex-shrink: 0;
+}
+
+.tf-history-title {
+  flex: 1;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  text-decoration: line-through;
+  cursor: pointer;
+  padding: 0;
+  font-size: 13.5px;
+}
+
+/* Productivity & Karma */
+.tf-productivity-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tf-karma-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.tf-karma-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--interactive-accent);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.tf-karma-score {
+  font-size: 24px;
+  font-weight: 700;
+  margin: 4px 0 2px;
+}
+
+.tf-karma-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.tf-prod-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.tf-prod-card {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tf-prod-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.tf-goal-badge {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(5, 133, 39, 0.16);
+  color: #058527;
+}
+
+.tf-prod-metric {
+  font-size: 15px;
+}
+
+.tf-prod-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tf-streak-icon {
+  color: #e67e22;
+}
+
+.tf-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+}
+
+.tf-progress-fill {
+  height: 100%;
+  background: var(--interactive-accent);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.tf-prod-chart-card {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.tf-bar-chart {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 10px;
+  align-items: end;
+  margin-top: 12px;
+}
+
+.tf-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.tf-bar-val {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tf-bar-track {
+  width: 24px;
+  height: 110px;
+  background: var(--background-primary);
+  border-radius: 6px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.tf-bar-fill {
+  width: 100%;
+  background: rgba(var(--interactive-accent-rgb, 220, 76, 62), 0.45);
+  border-radius: 6px 6px 0 0;
+}
+
+.tf-bar-fill.is-goal-met {
+  background: var(--interactive-accent);
+}
+
+.tf-bar-lbl {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Labels Manager */
+.tf-labels-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tf-label-action-panel {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tf-label-panel-title {
+  font-size: 13.5px;
+  margin-bottom: 6px;
+}
+
+.tf-label-panel-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tf-label-preview-list {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tf-label-preview-head {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.tf-label-preview-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.tf-labels-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tf-label-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+}
+
+.tf-label-name-btn {
+  flex: 1;
+  min-width: 150px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  font-size: 13.5px;
+}
+
+.tf-label-colors {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tf-color-swatch-sm {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.tf-color-swatch-sm.is-active {
+  border-color: var(--text-normal);
+  transform: scale(1.15);
+}
+
+.tf-label-row-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* Templates View */
+.tf-templates-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tf-templates-help {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.tf-templates-layout {
+  display: grid;
+  grid-template-columns: minmax(170px, 220px) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.tf-templates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tf-template-detail {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tf-template-task-preview {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.tf-template-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.tf-template-action-box {
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+@media (max-width: 680px) {
+  .tf-templates-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-progress-fill {
+    transition: none;
+  }
+}

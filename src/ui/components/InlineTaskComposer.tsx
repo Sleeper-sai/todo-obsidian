@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Bell,
   Calendar,
@@ -34,6 +34,10 @@ interface InlineTaskComposerProps {
   defaultLabel?: string | null;
   placeholder?: string;
   compact?: boolean;
+  smartDateRecognition?: boolean;
+  defaultPriority?: Priority;
+  weekStartsOnMonday?: boolean;
+  openSignal?: number;
   onAdd: (params: {
     title: string;
     dueDate: string | null;
@@ -58,6 +62,10 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
   defaultLabel = null,
   placeholder = 'Task name (supports "mon 3pm p1 #Work /Section @label !30m before for 45m")',
   compact = false,
+  smartDateRecognition = true,
+  defaultPriority = 4,
+  weekStartsOnMonday = true,
+  openSignal = 0,
   onAdd,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -80,8 +88,20 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
 
+  useEffect(() => {
+    if (openSignal > 0 && !compact) {
+      setIsOpen(true);
+      window.setTimeout(() => inputRef.current?.focus(), 10);
+    }
+  }, [openSignal, compact]);
+
   const knownNames = projects.map((p) => p.name);
-  const parsed = parseQuickAdd(text, { knownProjectNames: knownNames });
+  const parsed = parseQuickAdd(text, {
+    knownProjectNames: knownNames,
+    smartDateRecognition,
+    defaultPriority,
+    weekStartsOnMonday,
+  });
   const highlightSegments = buildHighlightedSegments(text, parsed.tokens);
   const trigger = acDismissed
     ? null

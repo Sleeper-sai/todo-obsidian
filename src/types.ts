@@ -31,10 +31,46 @@ export type ViewType =
   | { kind: "upcoming" }
   | { kind: "calendar" }
   | { kind: "filters" }
+  | { kind: "completed" }
+  | { kind: "productivity" }
+  | { kind: "labels-manager" }
+  | { kind: "templates" }
   | { kind: "custom-filter"; filterId: string }
   | { kind: "priority"; priority: Priority }
   | { kind: "label"; label: string }
   | { kind: "project"; filePath: string };
+
+export type TimeFormat = "24h" | "12h";
+export type SubtaskAutoCompleteBehavior = "ask" | "complete-all" | "parent-only";
+export type ThemeAccent = "todoist" | "obsidian" | "blue" | "green" | "purple";
+
+export interface ShortcutBindings {
+  quickAdd: string;
+  addTask: string;
+  setToday: string;
+  datePicker: string;
+  edit: string;
+  deleteTask: string;
+  openDetail: string;
+  nextTask: string;
+  prevTask: string;
+  toggleSelect: string;
+  cheatSheet: string;
+}
+
+export const DEFAULT_SHORTCUTS: ShortcutBindings = {
+  quickAdd: "q",
+  addTask: "a",
+  setToday: "t",
+  datePicker: "d",
+  edit: "e",
+  deleteTask: "Delete",
+  openDetail: "Enter",
+  nextTask: "j",
+  prevTask: "k",
+  toggleSelect: "x",
+  cheatSheet: "?",
+};
 
 export type ProjectDisplayMode = "list" | "board";
 
@@ -226,15 +262,28 @@ export interface ParsedQuickAdd {
 export interface TaskflowSettings {
   inboxPath: string;
   projectsFolder: string;
+  templatesFolder: string;
   excludedFolders: string[];
   showCompletedInViews: boolean;
   defaultProjectView: ProjectDisplayMode;
   weekStartsOnMonday: boolean;
+  timeFormat: TimeFormat;
+  defaultReminder: string | null;
+  defaultPriority: Priority;
+  smartDateRecognition: boolean;
+  subtaskAutoComplete: SubtaskAutoCompleteBehavior;
+  themeAccent: ThemeAccent;
+  dailyGoal: number;
+  weeklyGoal: number;
   confirmBeforeDelete: boolean;
   /** Map of project filePath -> preferred display mode ('list' | 'board') */
   projectViewModes: Record<string, ProjectDisplayMode>;
   /** Saved custom Todoist-syntax filters */
   savedFilters: SavedFilter[];
+  /** Label color overrides keyed by lowercase label name */
+  labelColors: Record<string, string>;
+  /** Keyboard shortcuts inside TodoFlow view */
+  shortcuts: ShortcutBindings;
   /** Per-view layout, sort, group, filter & show-completed preferences */
   viewPrefs: Record<string, ViewPreferences>;
   calendar: CalendarSettings;
@@ -243,12 +292,23 @@ export interface TaskflowSettings {
 export const DEFAULT_SETTINGS: TaskflowSettings = {
   inboxPath: "Inbox.md",
   projectsFolder: "Projects",
+  templatesFolder: "Templates/TodoFlow",
   excludedFolders: ["Templates", "Archive", ".trash"],
   showCompletedInViews: false,
   defaultProjectView: "list",
   weekStartsOnMonday: true,
+  timeFormat: "24h",
+  defaultReminder: null,
+  defaultPriority: 4,
+  smartDateRecognition: true,
+  subtaskAutoComplete: "ask",
+  themeAccent: "todoist",
+  dailyGoal: 5,
+  weeklyGoal: 25,
   confirmBeforeDelete: true,
   projectViewModes: {},
+  labelColors: {},
+  shortcuts: DEFAULT_SHORTCUTS,
   savedFilters: [
     {
       id: "default-urgent-today",

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import {
   Archive,
+  Award,
   Calendar,
   CalendarDays,
   Check,
@@ -10,12 +11,16 @@ import {
   Filter,
   Folder,
   Hash,
+  History,
   Inbox,
+  Keyboard,
   LayoutGrid,
+  LayoutTemplate,
   List,
   MoreHorizontal,
   Plus,
   Search,
+  Settings,
   Star,
   Tag,
 } from "lucide-react";
@@ -36,6 +41,9 @@ interface SidebarProps {
   snapshot: TaskStoreSnapshot;
   savedFilters: SavedFilter[];
   projectsFolder: string;
+  labelColors?: Record<string, string>;
+  dailyGoal?: number;
+  completedTodayCount?: number;
   calendarEvents?: CalendarEvent[];
   calendarTodos?: CalendarTodo[];
   calendarCount?: number;
@@ -49,6 +57,8 @@ interface SidebarProps {
   onSelectDate: (dateStr: string | null) => void;
   onSelectView: (view: ViewType) => void;
   onOpenQuickAdd: () => void;
+  onOpenCommandSearch: () => void;
+  onOpenShortcuts: () => void;
   onCreateProject: (
     name: string,
     mode: ProjectDisplayMode,
@@ -123,6 +133,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   snapshot,
   savedFilters,
   projectsFolder,
+  labelColors = {},
+  dailyGoal = 5,
+  completedTodayCount = 0,
   calendarEvents = [],
   calendarTodos = [],
   calendarCount = 0,
@@ -136,6 +149,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectDate,
   onSelectView,
   onOpenQuickAdd,
+  onOpenCommandSearch,
+  onOpenShortcuts,
   onCreateProject,
   onEditProject,
   onCreateFilter,
@@ -359,10 +374,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <input
             type="text"
             className="tf-search-input"
-            placeholder="Search tasks..."
+            placeholder="Filter tasks..."
+            aria-label="Search tasks"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
           />
+          <button
+            type="button"
+            className="tf-icon-btn-sm"
+            title="Command Palette Search (Ctrl/Cmd+K)"
+            aria-label="Open command search"
+            onClick={onOpenCommandSearch}
+          >
+            <kbd className="tf-kbd-mini">⌘K</kbd>
+          </button>
+          <button
+            type="button"
+            className="tf-icon-btn-sm"
+            title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts"
+            onClick={onOpenShortcuts}
+          >
+            <Keyboard size={13} />
+          </button>
         </div>
       </div>
 
@@ -447,6 +481,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <Tag size={16} className="tf-nav-icon is-filters" />
           <span className="tf-nav-label">Filters & Labels</span>
+        </button>
+
+        <button
+          type="button"
+          className={`tf-nav-item ${
+            activeView.kind === "completed" ? "is-active" : ""
+          }`}
+          onClick={() => onSelectView({ kind: "completed" })}
+        >
+          <History size={16} className="tf-nav-icon" />
+          <span className="tf-nav-label">Completed</span>
+        </button>
+
+        <button
+          type="button"
+          className={`tf-nav-item ${
+            activeView.kind === "productivity" ? "is-active" : ""
+          }`}
+          onClick={() => onSelectView({ kind: "productivity" })}
+        >
+          <Award size={16} className="tf-nav-icon is-today" />
+          <span className="tf-nav-label">Productivity</span>
+          <span className="tf-nav-count">
+            {completedTodayCount}/{dailyGoal}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`tf-nav-item ${
+            activeView.kind === "templates" ? "is-active" : ""
+          }`}
+          onClick={() => onSelectView({ kind: "templates" })}
+        >
+          <LayoutTemplate size={16} className="tf-nav-icon" />
+          <span className="tf-nav-label">Templates</span>
         </button>
       </nav>
 
@@ -634,11 +704,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="tf-sidebar-section">
           <div className="tf-sidebar-section-header">
             <span>Labels</span>
+            <button
+              type="button"
+              className="tf-icon-btn-sm"
+              title="Manage labels (rename, recolor, delete)"
+              onClick={() => onSelectView({ kind: "labels-manager" })}
+            >
+              <Settings size={13} />
+            </button>
           </div>
           <div className="tf-nav-group">
             {snapshot.labels.map((lbl) => {
               const isActive =
                 activeView.kind === "label" && activeView.label === lbl.name;
+              const lColor = labelColors[lbl.name.toLowerCase()];
               return (
                 <button
                   key={lbl.name}
@@ -648,7 +727,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onSelectView({ kind: "label", label: lbl.name })
                   }
                 >
-                  <Hash size={15} className="tf-nav-icon is-label" />
+                  <Hash
+                    size={15}
+                    className="tf-nav-icon is-label"
+                    style={lColor ? { color: lColor } : undefined}
+                  />
                   <span className="tf-nav-label">{lbl.name}</span>
                   <span className="tf-nav-count">{lbl.openCount}</span>
                 </button>
