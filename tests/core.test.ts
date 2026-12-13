@@ -13,7 +13,18 @@ import {
   addSubtaskToContent,
   changeTaskIndentInContent,
   reorderTaskInContent,
+  updateFrontmatterInContent,
+  insertSectionInContent,
+  renameSectionInContent,
+  reorderSectionInContent,
 } from "../src/core/markdownParser";
+import {
+  FilterSyntaxError,
+  filterTasksByQuery,
+  parseFilterQuery,
+  validateFilterQuery,
+} from "../src/core/filterQuery";
+import { groupTasksList, sortTasksList } from "../src/core/sortAndGroup";
 import { advanceRecurrence, computeNextDueDate } from "../src/core/recurrence";
 import { parseQuickAdd } from "../src/core/quickAddParser";
 import {
@@ -550,6 +561,11 @@ describe("Phase 2: Dates, Durations, Deadlines, Recurrence & Reminders", () => {
         totalOpenCount: 3,
         totalCompletedCount: 0,
         defaultDisplayMode: "list" as const,
+        color: null,
+        icon: null,
+        favorite: false,
+        archived: false,
+        folderPath: "Projects",
         sections: [
           { name: "No Section", headingLine: null, headingLevel: 0, tasks: [] },
           { name: "Backlog", headingLine: 2, headingLevel: 2, tasks: [] },
@@ -683,5 +699,220 @@ describe("Phase 2: Dates, Durations, Deadlines, Recurrence & Reminders", () => {
         [keyStable]: snoozeMs,
       })
     ).toHaveLength(1);
+  });
+});
+
+describe("Phase 3: Custom Filter Queries, Sort/Group, Frontmatter & Section Actions", () => {
+  it("tokenizes, parses, validates, and evaluates all Todoist filter query expressions", () => {
+    const mdWork = [
+      "- [ ] Pay cloud invoice #waiting 🔺 📅 2026-12-13 ➕ 2026-12-01",
+      "  - [ ] Confirm billing email #waiting 📅 2026-12-15",
+      "- [ ] Write quarterly report #dev 📅 2026-12-18",
+    ].join("\n");
+    const mdSub = [
+      "- [ ] Fix API gateway 🔺 📅 2026-12-10",
+      "- [ ] Undated backlog idea #waiting",
+    ].join("\n");
+
+    const parsedWork = parseMarkdownFile("Projects/Work.md", mdWork);
+    const parsedSub = parseMarkdownFile("Projects/Work/Backend.md", mdSub);
+    const allTasks = [...parsedWork.tasks, ...parsedSub.tasks];
+
+    const projectsByPath = new Map([
+      [
+        "Projects/Work.md",
+        {
+          filePath: "Projects/Work.md",
+          name: "Work",
+          isInbox: false,
+          sections: parsedWork.sections,
+          totalOpenCount: 3,
+          totalCompletedCount: 0,
+          defaultDisplayMode: "list" as const,
+          color: "#dc4c3e",
+          icon: null,
+          favorite: false,
+          archived: false,
+          folderPath: "Projects",
+        },
+      ],
+      [
+        "Projects/Work/Backend.md",
+        {
+          filePath: "Projects/Work/Backend.md",
+          name: "Backend",
+          isInbox: false,
+          sections: parsedSub.sections,
+          totalOpenCount: 2,
+          totalCompletedCount: 0,
+          defaultDisplayMode: "list" as const,
+          color: null,
+          icon: null,
+          favorite: false,
+          archived: false,
+          folderPath: "Projects/Work",
+        },
+      ],
+    ]);
+
+    const ctx = {
+      todayStr: "2026-12-13",
+      projectsByPath,
+      inboxPath: "Inbox.md",
+    };
+
+    expect(
+      filterTasksByQuery(allTasks, "today | overdue", ctx).map((t) => t.title)
+    ).toEqual(["Pay cloud invoice", "Fix API gateway"]);
+
+    expect(
+      filterTasksByQuery(allTasks, "p1 & #Work", ctx).map((t) => t.title)
+    ).toEqual(["Pay cloud invoice"]);
+
+    // ##Work matches both Work and nested Projects/Work/Backend.md
+    expect(
+      filterTasksByQuery(allTasks, "p1 & ##Work", ctx).map((t) => t.title)
+    ).toEqual(["Pay cloud invoice", "Fix API gateway"]);
+
+    expect(
+      filterTasksByQuery(allTasks, "@waiting & !subtask", ctx).map((t) => t.title)
+    ).toEqual(["Pay cloud invoice", "Undated backlog idea"]);
+
+    expect(
+      filterTasksByQuery(allTasks, "no date", ctx).map((t) => t.title)
+    ).toEqual(["Undated backlog idea"]);
+
+    expect(
+      filterTasksByQuery(allTasks, "7 days", ctx).map((t) => t.title)
+    ).toEqual([
+      "Pay cloud invoice",
+      "Confirm billing email",
+      "Write quarterly report",
+    ]);
+
+    expect(
+      filterTasksByQuery(allTasks, "due before: +14 days", ctx).map((t) => t.title)
+    ).toEqual([
+      "Pay cloud invoice",
+      "Confirm billing email",
+      "Write quarterly report",
+      "Fix API gateway",
+    ]);
+
+    expect(
+      filterTasksByQuery(allTasks, "search: invoice", ctx).map((t) => t.title)
+    ).toEqual(["Pay cloud invoice"]);
+
+    expect(
+      filterTasksByQuery(allTasks, "(today | overdue) & p1", ctx).map(
+        (t) => t.title
+      )
+    ).toEqual(["Pay cloud invoice", "Fix API gateway"]);
+
+    expect(
+      filterTasksByQuery(allTasks, "created", ctx).map((t) => t.title)
+    ).toEqual(["Pay cloud invoice"]);
+
+    expect(
+      filterTasksByQuery(allTasks, "!@waiting", ctx).map((t) => t.title)
+    ).toEqual(["Write quarterly report", "Fix API gateway"]);
+
+    // Validation & syntax errors
+    expect(() => parseFilterQuery("(today | overdue")).toThrow(FilterSyntaxError);
+    expect(validateFilterQuery("due before: invaliddate").valid).toBe(false);
+    expect(validateFilterQuery("(today | overdue) & p1").valid).toBe(true);
+  });
+
+  it("sorts and groups tasks by date, priority, label, project, name, and added date", () => {
+    const mdA = [
+      "- [ ] Zebra #ops 🔼 📅 2026-12-20 ➕ 2026-12-05",
+      "- [ ] Alpha #dev 🔺 📅 2026-12-13 ➕ 2026-12-01",
+    ].join("\n");
+    const tasks = parseMarkdownFile("Projects/Work.md", mdA).tasks;
+    const nameMap = new Map([["Projects/Work.md", "Work"]]);
+
+    expect(sortTasksList(tasks, "name", "asc", nameMap).map((t) => t.title)).toEqual([
+      "Alpha",
+      "Zebra",
+    ]);
+    expect(
+      sortTasksList(tasks, "priority", "desc", nameMap).map((t) => t.title)
+    ).toEqual(["Zebra", "Alpha"]);
+    expect(sortTasksList(tasks, "added", "asc", nameMap).map((t) => t.title)).toEqual([
+      "Alpha",
+      "Zebra",
+    ]);
+
+    const byPriority = groupTasksList(tasks, "priority", "2026-12-13", nameMap);
+    expect(byPriority.map((g) => g.key)).toEqual(["p1", "p3"]);
+
+    const byLabel = groupTasksList(tasks, "label", "2026-12-13", nameMap);
+    expect(byLabel.map((g) => g.label)).toEqual(["#dev", "#ops"]);
+  });
+
+  it("updates project YAML frontmatter and inserts, renames, and drag-reorders whole section blocks", () => {
+    const md = [
+      "---",
+      "title: My Project",
+      "---",
+      "## Todo",
+      "- [ ] Task A",
+      "  Note A",
+      "  - [ ] Sub A1",
+      "",
+      "## Done",
+      "- [x] Task B ✅ 2026-12-10",
+    ].join("\n");
+
+    const withMeta = updateFrontmatterInContent(md, {
+      "taskflow-color": "#dc4c3e",
+      "taskflow-icon": "🚀",
+      "taskflow-favorite": true,
+    });
+    const parsedMeta = parseMarkdownFile("Projects/Test.md", withMeta);
+    expect(parsedMeta.frontmatterColor).toBe("#dc4c3e");
+    expect(parsedMeta.frontmatterIcon).toBe("🚀");
+    expect(parsedMeta.frontmatterFavorite).toBe(true);
+    expect(withMeta).toContain("title: My Project");
+
+    // Rename section
+    const todoSec = parsedMeta.sections.find((s) => s.name === "Todo")!;
+    const renamed = renameSectionInContent(withMeta, todoSec.headingLine!, "Backlog");
+    expect(renamed).toContain("## Backlog");
+
+    // Insert section above Done
+    const parsedRenamed = parseMarkdownFile("Projects/Test.md", renamed);
+    const doneSec = parsedRenamed.sections.find((s) => s.name === "Done")!;
+    const inserted = insertSectionInContent(
+      renamed,
+      doneSec.headingLine,
+      "In Progress",
+      "above"
+    );
+    const parsedIns = parseMarkdownFile("Projects/Test.md", inserted);
+    expect(
+      parsedIns.sections
+        .filter((s) => s.headingLine !== null)
+        .map((s) => s.name)
+    ).toEqual(["Backlog", "In Progress", "Done"]);
+
+    // Drag-reorder Done block before Backlog block
+    const doneLine = parsedIns.sections.find((s) => s.name === "Done")!.headingLine!;
+    const backlogLine = parsedIns.sections.find((s) => s.name === "Backlog")!.headingLine!;
+    const reordered = reorderSectionInContent(
+      inserted,
+      doneLine,
+      backlogLine,
+      "before"
+    );
+    const parsedFinal = parseMarkdownFile("Projects/Test.md", reordered);
+    expect(
+      parsedFinal.sections
+        .filter((s) => s.headingLine !== null)
+        .map((s) => s.name)
+    ).toEqual(["Done", "Backlog", "In Progress"]);
+    const finalBacklog = parsedFinal.sections.find((s) => s.name === "Backlog")!;
+    expect(finalBacklog.tasks.map((t) => t.title)).toEqual(["Task A", "Sub A1"]);
+    expect(finalBacklog.tasks[0].description).toBe("Note A");
   });
 });

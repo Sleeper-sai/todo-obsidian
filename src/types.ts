@@ -1,11 +1,37 @@
 export type Priority = 1 | 2 | 3 | 4; // 1 = P1 (Highest), 2 = P2 (High), 3 = P3 (Medium), 4 = P4 (Normal)
 
+export type ViewLayout = "list" | "board" | "calendar";
+export type CalendarLayoutMode = "month" | "week";
+export type SortField = "default" | "date" | "priority" | "name" | "project" | "added";
+export type SortDirection = "asc" | "desc";
+export type GroupField = "none" | "date" | "priority" | "label" | "project";
+
+export interface SavedFilter {
+  id: string;
+  name: string;
+  query: string;
+  color: string;
+  favorite: boolean;
+}
+
+export interface ViewPreferences {
+  layout?: ViewLayout;
+  calendarMode?: CalendarLayoutMode;
+  sortBy?: SortField;
+  sortDirection?: SortDirection;
+  groupBy?: GroupField;
+  filterPriority?: Priority | "all";
+  filterLabel?: string | null;
+  showCompleted?: boolean;
+}
+
 export type ViewType =
   | { kind: "inbox" }
   | { kind: "today" }
   | { kind: "upcoming" }
   | { kind: "calendar" }
   | { kind: "filters" }
+  | { kind: "custom-filter"; filterId: string }
   | { kind: "priority"; priority: Priority }
   | { kind: "label"; label: string }
   | { kind: "project"; filePath: string };
@@ -125,6 +151,8 @@ export interface TaskItem {
   reminder: string | null;
   /** Completion date in YYYY-MM-DD format */
   completedDate: string | null;
+  /** Creation date in YYYY-MM-DD format (Obsidian Tasks ➕ marker) */
+  createdDate: string | null;
   /** Recurrence rule string (e.g. "every day", "every 2 weeks") */
   recurrence: string | null;
   /** Labels / tags without leading '#' */
@@ -154,6 +182,11 @@ export interface ProjectInfo {
   totalOpenCount: number;
   totalCompletedCount: number;
   defaultDisplayMode: ProjectDisplayMode;
+  color: string | null;
+  icon: string | null;
+  favorite: boolean;
+  archived: boolean;
+  folderPath: string;
 }
 
 export type QuickAddTokenKind =
@@ -200,6 +233,10 @@ export interface TaskflowSettings {
   confirmBeforeDelete: boolean;
   /** Map of project filePath -> preferred display mode ('list' | 'board') */
   projectViewModes: Record<string, ProjectDisplayMode>;
+  /** Saved custom Todoist-syntax filters */
+  savedFilters: SavedFilter[];
+  /** Per-view layout, sort, group, filter & show-completed preferences */
+  viewPrefs: Record<string, ViewPreferences>;
   calendar: CalendarSettings;
 }
 
@@ -212,6 +249,23 @@ export const DEFAULT_SETTINGS: TaskflowSettings = {
   weekStartsOnMonday: true,
   confirmBeforeDelete: true,
   projectViewModes: {},
+  savedFilters: [
+    {
+      id: "default-urgent-today",
+      name: "Priority 1 & Overdue",
+      query: "(today | overdue) & p1",
+      color: "#dc4c3e",
+      favorite: false,
+    },
+    {
+      id: "default-next-7-days",
+      name: "Next 7 days",
+      query: "7 days",
+      color: "#246fe0",
+      favorite: false,
+    },
+  ],
+  viewPrefs: {},
   calendar: {
     sources: [],
     indiaHolidays: {

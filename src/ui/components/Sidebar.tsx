@@ -1,28 +1,41 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
+  Archive,
   Calendar,
   CalendarDays,
   Check,
+  ChevronDown,
+  ChevronRight,
+  Edit3,
+  Filter,
   Folder,
   Hash,
   Inbox,
   LayoutGrid,
   List,
+  MoreHorizontal,
   Plus,
   Search,
+  Star,
   Tag,
 } from "lucide-react";
+import { getTodayStr } from "../../core/dateUtils";
+import { evaluateFilterNode, validateFilterQuery } from "../../core/filterQuery";
 import { TaskStoreSnapshot } from "../../store/taskStore";
 import {
   CalendarEvent,
   CalendarTodo,
   ProjectDisplayMode,
+  ProjectInfo,
+  SavedFilter,
   ViewType,
 } from "../../types";
 import { MiniCalendar } from "./MiniCalendar";
 
 interface SidebarProps {
   snapshot: TaskStoreSnapshot;
+  savedFilters: SavedFilter[];
+  projectsFolder: string;
   calendarEvents?: CalendarEvent[];
   calendarTodos?: CalendarTodo[];
   calendarCount?: number;
@@ -36,12 +49,80 @@ interface SidebarProps {
   onSelectDate: (dateStr: string | null) => void;
   onSelectView: (view: ViewType) => void;
   onOpenQuickAdd: () => void;
-  onCreateProject: (name: string, mode: ProjectDisplayMode) => Promise<void>;
+  onCreateProject: (
+    name: string,
+    mode: ProjectDisplayMode,
+    parentFolder?: string | null
+  ) => Promise<void>;
+  onEditProject: (project: ProjectInfo) => void;
+  onCreateFilter: () => void;
+  onEditFilter: (filter: SavedFilter) => void;
+  onToggleFilterFavorite: (filterId: string) => Promise<void>;
   onDropTaskToFile?: (targetFilePath: string) => Promise<void>;
+}
+
+interface FolderNode {
+  name: string;
+  fullPath: string;
+  folders: FolderNode[];
+  projects: ProjectInfo[];
+}
+
+function buildProjectTree(
+  projects: ProjectInfo[],
+  projectsFolder: string
+): FolderNode {
+  const root: FolderNode = {
+    name: "",
+    fullPath: projectsFolder,
+    folders: [],
+    projects: [],
+  };
+
+  const prefix = projectsFolder ? `${projectsFolder.replace(/\/+$/, "")}/` : "";
+
+  for (const proj of projects) {
+    let rel = proj.filePath;
+    if (prefix && rel.startsWith(prefix)) {
+      rel = rel.slice(prefix.length);
+    }
+    const parts = rel.split("/");
+    let curr = root;
+    let currPath = projectsFolder.replace(/\/+$/, "");
+
+    for (let i = 0; i < parts.length - 1; i++) {
+      const seg = parts[i];
+      currPath = currPath ? `${currPath}/${seg}` : seg;
+      let child = curr.folders.find(
+        (f) => f.name.toLowerCase() === seg.toLowerCase()
+      );
+      if (!child) {
+        child = {
+          name: seg,
+          fullPath: currPath,
+          folders: [],
+          projects: [],
+        };
+        curr.folders.push(child);
+      }
+      curr = child;
+    }
+    curr.projects.push(proj);
+  }
+
+  const sortNode = (node: FolderNode) => {
+    node.folders.sort((a, b) => a.name.localeCompare(b.name));
+    node.projects.sort((a, b) => a.name.localeCompare(b.name));
+    node.folders.forEach(sortNode);
+  };
+  sortNode(root);
+  return root;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   snapshot,
+  savedFilters,
+  projectsFolder,
   calendarEvents = [],
   calendarTodos = [],
   calendarCount = 0,
@@ -56,21 +137,207 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectView,
   onOpenQuickAdd,
   onCreateProject,
+  onEditProject,
+  onCreateFilter,
+  onEditFilter,
+  onToggleFilterFavorite,
   onDropTaskToFile,
 }) => {
   const [creatingProject, setCreatingProject] = useState(false);
+  const [creatingInFolder, setCreatingInFolder] = useState<string | null>(null);
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectMode, setNewProjectMode] =
     useState<ProjectDisplayMode>("list");
   const [dragOverFile, setDragOverFile] = useState<string | null>(null);
+  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [showArchived, setShowArchived] = useState(false);
+
+  const activeProjects = useMemo(
+    () => snapshot.projects.filter((p) => !p.archived),
+    [snapshot.projects]
+  );
+  const archivedProjects = useMemo(
+    () => snapshot.projects.filter((p) => p.archived),
+    [snapshot.projects]
+  );
+
+  const favoriteProjects = useMemo(
+    () => activeProjects.filter((p) => p.favorite),
+    [activeProjects]
+  );
+  const favoriteFilters = useMemo(
+    () => savedFilters.filter((f) => f.favorite),
+    [savedFilters]
+  );
+
+  const projectTree = useMemo(
+    () => buildProjectTree(activeProjects, projectsFolder),
+    [activeProjects, projectsFolder]
+  );
+
+  const filterMatchCounts = useMemo(() => {
+    const todayStr = getTodayStr();
+    const projectsByPath = new Map<string, ProjectInfo>();
+    if (snapshot.inboxProject) {
+      projectsByPath.set(snapshot.inboxProject.filePath, snapshot.inboxProject);
+    }
+    for (const p of snapshot.projects) {
+      projectsByPath.set(p.filePath, p);
+    }
+    const ctx = {
+      todayStr,
+      projectsByPath,
+      inboxPath: inboxFile,
+    };
+
+    const counts = new Map<string, number>();
+    for (const f of savedFilters) {
+      const check = validateFilterQuery(f.query);
+      if (!check.valid || !check.ast) {
+        counts.set(f.id, 0);
+        continue;
+      }
+      const ast = check.ast;
+      const n = snapshot.tasks.filter(
+        (t) => !t.completed && evaluateFilterNode(ast, t, ctx)
+      ).length;
+      counts.set(f.id, n);
+    }
+    return counts;
+  }, [savedFilters, snapshot, inboxFile]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newProjectName.trim();
     if (!trimmed) return;
-    await onCreateProject(trimmed, newProjectMode);
+    await onCreateProject(trimmed, newProjectMode, creatingInFolder);
     setNewProjectName("");
     setCreatingProject(false);
+    setCreatingInFolder(null);
+  };
+
+  const toggleFolder = (fullPath: string) => {
+    setCollapsedFolders((prev) => {
+      const next = new Set(prev);
+      if (next.has(fullPath)) next.delete(fullPath);
+      else next.add(fullPath);
+      return next;
+    });
+  };
+
+  const renderProjectRow = (proj: ProjectInfo, depth: number) => {
+    const isActive =
+      activeView.kind === "project" && activeView.filePath === proj.filePath;
+    const isDropTarget = dragOverFile === proj.filePath;
+
+    return (
+      <div
+        key={proj.filePath}
+        className="tf-nav-item-wrap"
+        style={{ paddingLeft: depth > 0 ? `${depth * 14}px` : undefined }}
+      >
+        <button
+          type="button"
+          className={`tf-nav-item ${isActive ? "is-active" : ""} ${
+            isDropTarget ? "is-drop-target" : ""
+          }`}
+          onClick={() =>
+            onSelectView({ kind: "project", filePath: proj.filePath })
+          }
+          onDragOver={(e) => {
+            if (!isDraggingTask || !onDropTaskToFile) return;
+            e.preventDefault();
+            if (dragOverFile !== proj.filePath) {
+              setDragOverFile(proj.filePath);
+            }
+          }}
+          onDragLeave={() => {
+            if (dragOverFile === proj.filePath) setDragOverFile(null);
+          }}
+          onDrop={(e) => {
+            if (!isDraggingTask || !onDropTaskToFile) return;
+            e.preventDefault();
+            setDragOverFile(null);
+            void onDropTaskToFile(proj.filePath);
+          }}
+        >
+          {proj.icon ? (
+            <span className="tf-nav-emoji">{proj.icon}</span>
+          ) : proj.color ? (
+            <span
+              className="tf-nav-color-dot"
+              style={{ backgroundColor: proj.color }}
+            />
+          ) : proj.defaultDisplayMode === "board" ? (
+            <LayoutGrid size={15} className="tf-nav-icon is-project" />
+          ) : (
+            <Folder size={15} className="tf-nav-icon is-project" />
+          )}
+          <span className="tf-nav-label">{proj.name}</span>
+          {proj.totalOpenCount > 0 && (
+            <span className="tf-nav-count">{proj.totalOpenCount}</span>
+          )}
+        </button>
+        <button
+          type="button"
+          className="tf-nav-row-action"
+          title={`Project actions (${proj.name})`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onEditProject(proj);
+          }}
+        >
+          <MoreHorizontal size={13} />
+        </button>
+      </div>
+    );
+  };
+
+  const renderFolderTree = (node: FolderNode, depth: number): React.ReactNode => {
+    return (
+      <>
+        {node.folders.map((folder) => {
+          const isCollapsed = collapsedFolders.has(folder.fullPath);
+          return (
+            <div key={folder.fullPath} className="tf-tree-folder">
+              <div
+                className="tf-tree-folder-row"
+                style={{ paddingLeft: `${depth * 14 + 6}px` }}
+              >
+                <button
+                  type="button"
+                  className="tf-tree-folder-toggle"
+                  onClick={() => toggleFolder(folder.fullPath)}
+                >
+                  {isCollapsed ? (
+                    <ChevronRight size={13} />
+                  ) : (
+                    <ChevronDown size={13} />
+                  )}
+                  <Folder size={13} className="tf-nav-icon is-project" />
+                  <span className="tf-nav-label">{folder.name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="tf-nav-row-action"
+                  title={`New sub-project in ${folder.name}`}
+                  onClick={() => {
+                    setCreatingInFolder(folder.fullPath);
+                    setCreatingProject(true);
+                  }}
+                >
+                  <Plus size={12} />
+                </button>
+              </div>
+              {!isCollapsed && renderFolderTree(folder, depth + 1)}
+            </div>
+          );
+        })}
+        {node.projects.map((p) => renderProjectRow(p, depth))}
+      </>
+    );
   };
 
   return (
@@ -148,7 +415,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <button
           type="button"
-          className={`tf-nav-item ${activeView.kind === "upcoming" ? "is-active" : ""}`}
+          className={`tf-nav-item ${
+            activeView.kind === "upcoming" ? "is-active" : ""
+          }`}
           onClick={() => onSelectView({ kind: "upcoming" })}
         >
           <CalendarDays size={16} className="tf-nav-icon is-upcoming" />
@@ -157,10 +426,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <button
           type="button"
-          className={`tf-nav-item ${activeView.kind === "calendar" ? "is-active" : ""}`}
+          className={`tf-nav-item ${
+            activeView.kind === "calendar" ? "is-active" : ""
+          }`}
           onClick={() => onSelectView({ kind: "calendar" })}
         >
-          <Calendar size={16} className="tf-nav-icon is-inbox" />
+          <CalendarDays size={16} className="tf-nav-icon is-calendar" />
           <span className="tf-nav-label">Calendar</span>
           {calendarCount > 0 && (
             <span className="tf-nav-count">{calendarCount}</span>
@@ -169,57 +440,166 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <button
           type="button"
-          className={`tf-nav-item ${activeView.kind === "filters" ? "is-active" : ""}`}
+          className={`tf-nav-item ${
+            activeView.kind === "filters" ? "is-active" : ""
+          }`}
           onClick={() => onSelectView({ kind: "filters" })}
         >
           <Tag size={16} className="tf-nav-icon is-filters" />
-          <span className="tf-nav-label">Filters &amp; Labels</span>
+          <span className="tf-nav-label">Filters & Labels</span>
         </button>
       </nav>
 
+      {/* Favorites */}
+      {(favoriteProjects.length > 0 || favoriteFilters.length > 0) && (
+        <div className="tf-sidebar-section">
+          <div className="tf-sidebar-section-header">
+            <span>Favorites</span>
+          </div>
+          <div className="tf-nav-group">
+            {favoriteProjects.map((proj) => renderProjectRow(proj, 0))}
+            {favoriteFilters.map((f) => {
+              const isActive =
+                activeView.kind === "custom-filter" &&
+                activeView.filterId === f.id;
+              return (
+                <button
+                  key={`fav-${f.id}`}
+                  type="button"
+                  className={`tf-nav-item ${isActive ? "is-active" : ""}`}
+                  onClick={() =>
+                    onSelectView({ kind: "custom-filter", filterId: f.id })
+                  }
+                >
+                  <Filter
+                    size={14}
+                    className="tf-nav-icon"
+                    style={{ color: f.color }}
+                  />
+                  <span className="tf-nav-label">{f.name}</span>
+                  <span className="tf-nav-count">
+                    {filterMatchCounts.get(f.id) ?? 0}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Saved Custom Filters */}
       <div className="tf-sidebar-section">
         <div className="tf-sidebar-section-header">
-          <span>Projects</span>
+          <span>Filters</span>
           <button
             type="button"
-            className="tf-icon-btn"
-            title="New Project"
-            onClick={() => setCreatingProject((v) => !v)}
+            className="tf-icon-btn-sm"
+            title="New custom filter"
+            onClick={onCreateFilter}
+          >
+            <Plus size={14} />
+          </button>
+        </div>
+        <div className="tf-nav-group">
+          {savedFilters.map((f) => {
+            const isActive =
+              activeView.kind === "custom-filter" &&
+              activeView.filterId === f.id;
+            return (
+              <div key={f.id} className="tf-nav-item-wrap">
+                <button
+                  type="button"
+                  className={`tf-nav-item ${isActive ? "is-active" : ""}`}
+                  onClick={() =>
+                    onSelectView({ kind: "custom-filter", filterId: f.id })
+                  }
+                >
+                  <Filter
+                    size={14}
+                    className="tf-nav-icon"
+                    style={{ color: f.color }}
+                  />
+                  <span className="tf-nav-label">{f.name}</span>
+                  <span className="tf-nav-count">
+                    {filterMatchCounts.get(f.id) ?? 0}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`tf-nav-row-action ${f.favorite ? "is-fav" : ""}`}
+                  title={f.favorite ? "Remove favorite" : "Favorite filter"}
+                  onClick={() => void onToggleFilterFavorite(f.id)}
+                >
+                  <Star size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="tf-nav-row-action"
+                  title="Edit filter"
+                  onClick={() => onEditFilter(f)}
+                >
+                  <Edit3 size={12} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Projects Tree */}
+      <div className="tf-sidebar-section">
+        <div className="tf-sidebar-section-header">
+          <span>My Projects</span>
+          <button
+            type="button"
+            className="tf-icon-btn-sm"
+            title="Create new project note"
+            onClick={() => {
+              setCreatingInFolder(null);
+              setCreatingProject((v) => !v);
+            }}
           >
             <Plus size={14} />
           </button>
         </div>
 
         {creatingProject && (
-          <form className="tf-new-project-form" onSubmit={(e) => void handleCreate(e)}>
+          <form
+            className="tf-new-project-form"
+            onSubmit={(e) => void handleCreate(e)}
+          >
             <input
               type="text"
               className="tf-new-project-input"
-              placeholder="Project name..."
+              placeholder={
+                creatingInFolder
+                  ? `Sub-project in ${creatingInFolder.split("/").pop()}...`
+                  : "Project name..."
+              }
               value={newProjectName}
               onChange={(e) => setNewProjectName(e.target.value)}
               autoFocus
             />
-            <div className="tf-new-project-actions">
-              <div className="tf-mode-pills">
-                <button
-                  type="button"
-                  className={`tf-mode-pill ${newProjectMode === "list" ? "is-selected" : ""}`}
-                  onClick={() => setNewProjectMode("list")}
-                  title="List view"
-                >
-                  <List size={12} /> List
-                </button>
-                <button
-                  type="button"
-                  className={`tf-mode-pill ${newProjectMode === "board" ? "is-selected" : ""}`}
-                  onClick={() => setNewProjectMode("board")}
-                  title="Kanban Board view"
-                >
-                  <LayoutGrid size={12} /> Board
-                </button>
-              </div>
-              <button type="submit" className="tf-mini-confirm" title="Create project">
+            <div className="tf-new-project-modes">
+              <button
+                type="button"
+                className={`tf-mode-chip ${
+                  newProjectMode === "list" ? "is-active" : ""
+                }`}
+                onClick={() => setNewProjectMode("list")}
+              >
+                <List size={12} /> List
+              </button>
+              <button
+                type="button"
+                className={`tf-mode-chip ${
+                  newProjectMode === "board" ? "is-active" : ""
+                }`}
+                onClick={() => setNewProjectMode("board")}
+              >
+                <LayoutGrid size={12} /> Board
+              </button>
+              <button type="submit" className="tf-new-project-save" title="Create">
                 <Check size={13} />
               </button>
             </div>
@@ -227,55 +607,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
 
         <div className="tf-nav-group">
-          {snapshot.projects.length === 0 ? (
+          {activeProjects.length === 0 ? (
             <div className="tf-sidebar-empty">No projects yet</div>
           ) : (
-            snapshot.projects.map((proj) => {
-              const isActive =
-                activeView.kind === "project" &&
-                activeView.filePath === proj.filePath;
-              const isDropTarget = dragOverFile === proj.filePath;
-              return (
-                <button
-                  key={proj.filePath}
-                  type="button"
-                  className={`tf-nav-item ${isActive ? "is-active" : ""} ${
-                    isDropTarget ? "is-drop-target" : ""
-                  }`}
-                  onClick={() =>
-                    onSelectView({ kind: "project", filePath: proj.filePath })
-                  }
-                  onDragOver={(e) => {
-                    if (!isDraggingTask || !onDropTaskToFile) return;
-                    e.preventDefault();
-                    if (dragOverFile !== proj.filePath) {
-                      setDragOverFile(proj.filePath);
-                    }
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverFile === proj.filePath) setDragOverFile(null);
-                  }}
-                  onDrop={(e) => {
-                    if (!isDraggingTask || !onDropTaskToFile) return;
-                    e.preventDefault();
-                    setDragOverFile(null);
-                    void onDropTaskToFile(proj.filePath);
-                  }}
-                >
-                  {proj.defaultDisplayMode === "board" ? (
-                    <LayoutGrid size={15} className="tf-nav-icon is-project" />
-                  ) : (
-                    <Folder size={15} className="tf-nav-icon is-project" />
-                  )}
-                  <span className="tf-nav-label">{proj.name}</span>
-                  {proj.totalOpenCount > 0 && (
-                    <span className="tf-nav-count">{proj.totalOpenCount}</span>
-                  )}
-                </button>
-              );
-            })
+            renderFolderTree(projectTree, 0)
           )}
         </div>
+
+        {archivedProjects.length > 0 && (
+          <div className="tf-archived-projects">
+            <button
+              type="button"
+              className="tf-archived-toggle"
+              onClick={() => setShowArchived((v) => !v)}
+            >
+              <Archive size={12} />
+              <span>Archived ({archivedProjects.length})</span>
+            </button>
+            {showArchived &&
+              archivedProjects.map((proj) => renderProjectRow(proj, 0))}
+          </div>
+        )}
       </div>
 
       {snapshot.labels.length > 0 && (

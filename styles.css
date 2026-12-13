@@ -2591,3 +2591,562 @@
   color: #692ec2;
   background: rgba(105, 46, 194, 0.14);
 }
+
+/* ==========================================================================
+   Phase 3: Custom Filters, Sort/Group/Calendar Layouts, Sub-projects Tree
+   ========================================================================== */
+
+.tf-nav-item-wrap {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tf-nav-item-wrap .tf-nav-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.tf-nav-row-action {
+  opacity: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 4px;
+  padding: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tf-nav-item-wrap:hover .tf-nav-row-action,
+.tf-tree-folder-row:hover .tf-nav-row-action,
+.tf-nav-row-action.is-fav {
+  opacity: 1;
+}
+
+.tf-nav-row-action:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.tf-nav-row-action.is-fav {
+  color: #eb8909;
+}
+
+.tf-nav-emoji {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.tf-nav-color-dot {
+  width: 9px;
+  height: 9px;
+  min-width: 9px;
+  border-radius: 50%;
+  margin: 0 3px;
+}
+
+.tf-tree-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tf-tree-folder-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tf-tree-folder-toggle:hover {
+  background: var(--background-modifier-hover);
+}
+
+.tf-archived-projects {
+  margin-top: 6px;
+}
+
+.tf-archived-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.tf-archived-toggle:hover {
+  color: var(--text-normal);
+}
+
+.tf-header-project-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.tf-view-options-wrap {
+  position: relative;
+}
+
+.tf-view-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 65;
+  width: 270px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tf-view-popover-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tf-view-popover-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+}
+
+.tf-view-layout-pills {
+  display: flex;
+  gap: 4px;
+}
+
+.tf-view-pill {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 6px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.tf-view-pill.is-active {
+  border-color: var(--interactive-accent);
+  background: rgba(var(--interactive-accent-rgb, 209, 69, 59), 0.14);
+  font-weight: 600;
+}
+
+.tf-view-popover-row {
+  display: flex;
+  gap: 6px;
+}
+
+.tf-view-select {
+  flex: 1;
+}
+
+.tf-view-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.tf-view-popover-footer {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 6px;
+}
+
+/* Filter banner & modals */
+.tf-filter-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.tf-filter-query-pill {
+  font-size: 11.5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--background-modifier-hover);
+}
+
+.tf-filter-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tf-filter-status {
+  font-size: 12px;
+  min-height: 16px;
+}
+
+.tf-filter-status.is-valid {
+  color: #058527;
+}
+
+.tf-filter-status.is-error {
+  color: var(--text-error, #d1453b);
+}
+
+.tf-filter-syntax-help {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.tf-color-swatches {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tf-color-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.tf-color-swatch.is-active {
+  border-color: var(--text-normal);
+  transform: scale(1.1);
+}
+
+.tf-project-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.tf-prompt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Section actions & drag-reorder */
+.tf-section-header-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tf-section-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-faint);
+  cursor: grab;
+  opacity: 0;
+}
+
+.tf-section-header:hover .tf-section-drag-handle {
+  opacity: 1;
+}
+
+.tf-section-menu-wrap {
+  position: relative;
+}
+
+.tf-section-group.is-section-reorder-target {
+  box-shadow: inset 0 2px 0 var(--interactive-accent);
+}
+
+/* Upcoming horizontal week/day strip */
+.tf-upcoming-strip-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  background: var(--background-secondary);
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tf-upcoming-strip-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tf-upcoming-month-input {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.tf-upcoming-week-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tf-upcoming-strip-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tf-upcoming-day-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.tf-upcoming-day-pill:hover {
+  border-color: var(--background-modifier-border);
+}
+
+.tf-upcoming-day-pill.is-today {
+  border-color: var(--interactive-accent);
+}
+
+.tf-upcoming-day-pill.is-focused {
+  background: rgba(var(--interactive-accent-rgb, 209, 69, 59), 0.12);
+}
+
+.tf-upcoming-day-pill.is-past {
+  opacity: 0.65;
+}
+
+.tf-upcoming-day-pill.is-drop-target {
+  outline: 2px dashed var(--interactive-accent);
+  background: rgba(var(--interactive-accent-rgb, 209, 69, 59), 0.18);
+}
+
+.tf-strip-wd {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.tf-strip-num {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tf-strip-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--interactive-accent);
+}
+
+/* Task Calendar Layout (Month / Week) */
+.tf-cal-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tf-cal-layout-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tf-cal-layout-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tf-cal-layout-title {
+  margin: 0 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tf-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--background-modifier-border);
+  gap: 1px;
+}
+
+.tf-cal-grid-wd {
+  background: var(--background-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 6px 4px;
+}
+
+.tf-cal-cell {
+  background: var(--background-primary);
+  min-height: 92px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tf-cal-grid.is-week .tf-cal-cell {
+  min-height: 260px;
+}
+
+.tf-cal-cell.is-outside {
+  background: var(--background-secondary);
+  opacity: 0.65;
+}
+
+.tf-cal-cell.is-today .tf-cal-cell-num {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-radius: 999px;
+  padding: 0 6px;
+}
+
+.tf-cal-cell.is-drop-target {
+  background: rgba(var(--interactive-accent-rgb, 209, 69, 59), 0.12);
+  outline: 1.5px dashed var(--interactive-accent);
+}
+
+.tf-cal-cell-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tf-cal-cell-num {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.tf-cal-cell-add {
+  opacity: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 1px 3px;
+  border-radius: 4px;
+}
+
+.tf-cal-cell:hover .tf-cal-cell-add {
+  opacity: 1;
+}
+
+.tf-cal-cell-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tf-cal-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--background-secondary);
+  border-left: 2.5px solid var(--text-faint);
+  font-size: 11.5px;
+}
+
+.tf-cal-pill.is-p1 {
+  border-left-color: #d1453b;
+}
+
+.tf-cal-pill.is-p2 {
+  border-left-color: #eb8909;
+}
+
+.tf-cal-pill.is-p3 {
+  border-left-color: #246fe0;
+}
+
+.tf-cal-pill.is-completed .tf-cal-pill-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.tf-cal-pill-title {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 11.5px;
+  text-align: left;
+  padding: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.tf-cal-unscheduled {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--background-secondary);
+}
+
+.tf-cal-unscheduled-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.tf-cal-unscheduled-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

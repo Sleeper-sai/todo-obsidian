@@ -2,39 +2,79 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Edit3,
   Eye,
   EyeOff,
+  Filter,
   Flag,
   Folder,
+  GripVertical,
   LayoutGrid,
   List,
   Menu,
+  MoreHorizontal,
   Plus,
   RefreshCw,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import type TaskflowPlugin from "../main";
 import { CalendarSnapshot } from "../calendar/calendarManager";
 import { formatHumanDate, getTodayStr } from "../core/dateUtils";
+import { evaluateFilterNode, validateFilterQuery } from "../core/filterQuery";
+import { groupTasksList, sortTasksList } from "../core/sortAndGroup";
+import { FilterModal } from "../modals/FilterModal";
 import { ParentCompleteModal } from "../modals/ParentCompleteModal";
+import { ProjectSettingsModal, TextPromptModal } from "../modals/ProjectModal";
 import { TaskStoreSnapshot } from "../store/taskStore";
 import { ToastState } from "../store/undoManager";
 import {
   CalendarEvent,
   CalendarTodo,
   Priority,
+  ProjectInfo,
   TaskItem,
+  ViewLayout,
+  ViewPreferences,
   ViewType,
 } from "../types";
 import { BulkActionBar } from "./components/BulkActionBar";
 import { CalendarEventStrip } from "./components/CalendarEventStrip";
 import { DatePickerPopover } from "./components/DatePickerPopover";
+import { GroupedBoard } from "./components/GroupedBoard";
 import { InlineTaskComposer } from "./components/InlineTaskComposer";
 import { KanbanBoard } from "./components/KanbanBoard";
 import { Sidebar } from "./components/Sidebar";
+import { TaskCalendarLayout } from "./components/TaskCalendarLayout";
 import { TaskRow } from "./components/TaskRow";
 import { UndoToast } from "./components/UndoToast";
 import { UpcomingView } from "./components/UpcomingView";
+import { ViewOptionsPopover } from "./components/ViewOptionsPopover";
+
+function getViewKey(v: ViewType): string {
+  switch (v.kind) {
+    case "inbox":
+      return "inbox";
+    case "today":
+      return "today";
+    case "upcoming":
+      return "upcoming";
+    case "calendar":
+      return "calendar";
+    case "filters":
+      return "filters";
+    case "custom-filter":
+      return `filter:${v.filterId}`;
+    case "priority":
+      return `priority:${v.priority}`;
+    case "label":
+      return `label:${v.label.toLowerCase()}`;
+    case "project":
+      return `project:${v.filePath}`;
+  }
+}
 
 interface TaskflowAppProps {
   plugin: TaskflowPlugin;
@@ -54,15 +94,20 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
   const [activeView, setActiveView] = useState<ViewType>(initialView);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [priorityFilter, setPriorityFilter] = useState<Priority | "all">("all");
-  const [showCompleted, setShowCompleted] = useState(
-    plugin.settings.showCompletedInViews
-  );
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [viewOptionsOpen, setViewOptionsOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [openSectionMenu, setOpenSectionMenu] = useState<string | null>(null);
+  const [draggingSectionLine, setDraggingSectionLine] = useState<number | null>(
+    null
+  );
+  const [sectionDropLine, setSectionDropLine] = useState<number | null>(null);
   const [draggingTask, setDraggingTask] = useState<TaskItem | null>(null);
   const [dragOverSection, setDragOverSection] = useState<string | null>(null);
   const [overdueRescheduleOpen, setOverdueRescheduleOpen] = useState(false);
@@ -160,15 +205,58 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     return false;
   };
 
-  const projectNameMap = useMemo(() => {
-    const map = new Map<string, string>();
+  const activeProject =
+    activeView.kind === "project"
+      ? snapshot.projects.find((p) => p.filePath === activeView.filePath) ??
+        null
+      : null;
+
+  const savedFilters = plugin.store.getSavedFilters();
+  const activeFilter =
+    activeView.kind === "custom-filter"
+      ? savedFilters.find((f) => f.id === activeView.filterId) ?? null
+      : null;
+
+  const viewKey = getViewKey(activeView);
+  const currentPrefs = plugin.store.getViewPreferences(viewKey);
+  const showCompleted =
+    currentPrefs.showCompleted ?? plugin.settings.showCompletedInViews;
+  const priorityFilter = currentPrefs.filterPriority ?? "all";
+  const labelFilter = currentPrefs.filterLabel ?? null;
+  const sortBy = currentPrefs.sortBy ?? "default";
+  const sortDirection = currentPrefs.sortDirection ?? "asc";
+  const groupBy = currentPrefs.groupBy ?? "none";
+  const effectiveLayout: ViewLayout =
+    currentPrefs.layout ??
+    (activeProject?.defaultDisplayMode === "board" ? "board" : "list");
+  const calendarMode = currentPrefs.calendarMode ?? "month";
+
+  const updateCurrentViewPrefs = (patch: Partial<ViewPreferences>) => {
+    void plugin.store.setViewPreferences(viewKey, patch);
+    if (
+      activeProject &&
+      patch.layout &&
+      (patch.layout === "list" || patch.layout === "board")
+    ) {
+      void plugin.store.setProjectDisplayMode(
+        activeProject.filePath,
+        patch.layout
+      );
+    }
+  };
+
+  const { projectsByPath, projectNameMap } = useMemo(() => {
+    const byPath = new Map<string, ProjectInfo>();
+    const nameMap = new Map<string, string>();
     if (snapshot.inboxProject) {
-      map.set(snapshot.inboxProject.filePath, "Inbox");
+      byPath.set(snapshot.inboxProject.filePath, snapshot.inboxProject);
+      nameMap.set(snapshot.inboxProject.filePath, "Inbox");
     }
     for (const p of snapshot.projects) {
-      map.set(p.filePath, p.name);
+      byPath.set(p.filePath, p);
+      nameMap.set(p.filePath, p.name);
     }
-    return map;
+    return { projectsByPath: byPath, projectNameMap: nameMap };
   }, [snapshot]);
 
   const filterTask = (task: TaskItem): boolean => {
@@ -179,34 +267,33 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     if (priorityFilter !== "all" && task.priority !== priorityFilter) {
       return false;
     }
+    if (
+      labelFilter &&
+      !task.labels.some((l) => l.toLowerCase() === labelFilter.toLowerCase())
+    ) {
+      return false;
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchesTitle = task.title.toLowerCase().includes(q);
+      const matchesDesc = task.description.toLowerCase().includes(q);
       const matchesLabel = task.labels.some((l) =>
         l.toLowerCase().includes(q)
       );
       const matchesProject = (projectNameMap.get(task.filePath) ?? "")
         .toLowerCase()
         .includes(q);
-      if (!matchesTitle && !matchesLabel && !matchesProject) return false;
+      if (!matchesTitle && !matchesDesc && !matchesLabel && !matchesProject) {
+        return false;
+      }
     }
     return true;
   };
 
   const today = getTodayStr();
 
-  const sortTasks = (list: TaskItem[]): TaskItem[] => {
-    return [...list].sort((a, b) => {
-      if (a.completed !== b.completed) return a.completed ? 1 : -1;
-      if (a.dueDate && b.dueDate && a.dueDate !== b.dueDate) {
-        return a.dueDate.localeCompare(b.dueDate);
-      }
-      if (a.dueDate && !b.dueDate) return -1;
-      if (!a.dueDate && b.dueDate) return 1;
-      if (a.priority !== b.priority) return a.priority - b.priority;
-      return a.lineNumber - b.lineNumber;
-    });
-  };
+  const sortTasks = (list: TaskItem[]): TaskItem[] =>
+    sortTasksList(list, sortBy, sortDirection, projectNameMap);
 
   const handleToggle = async (task: TaskItem): Promise<void> => {
     if (!task.completed) {
@@ -386,12 +473,6 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     : [];
   const importedUids = plugin.settings.calendar.importedUids;
 
-  const activeProject =
-    activeView.kind === "project"
-      ? snapshot.projects.find((p) => p.filePath === activeView.filePath) ??
-        null
-      : null;
-
   const renderHeaderTitle = () => {
     if (searchQuery.trim()) {
       return `Search: "${searchQuery.trim()}"`;
@@ -407,6 +488,8 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         return "Calendar";
       case "filters":
         return "Filters & Labels";
+      case "custom-filter":
+        return activeFilter?.name ?? "Filter";
       case "priority":
         return `Priority ${activeView.priority}`;
       case "label":
@@ -424,24 +507,96 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       defaultDueDate?: string | null;
       defaultLabel?: string | null;
       emptyMessage?: string;
+      allowAltLayouts?: boolean;
     }
   ) => {
-    const filtered = sortTasks(
-      tasks.filter((t) => filterTask(t) && !isHiddenByCollapse(t))
+    const filteredAll = tasks.filter(filterTask);
+
+    if (options?.allowAltLayouts && effectiveLayout === "calendar") {
+      return (
+        <TaskCalendarLayout
+          tasks={filteredAll}
+          mode={calendarMode}
+          weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
+          projects={snapshot.projects}
+          defaultFilePath={options?.defaultFilePath ?? null}
+          onChangeMode={(m) => updateCurrentViewPrefs({ calendarMode: m })}
+          onToggle={handleToggle}
+          onOpenDetail={handleOpenDetail}
+          onRescheduleTask={async (task, dateStr) => {
+            await handleUpdate(task, { dueDate: dateStr });
+          }}
+          onAddTask={handleAddTask}
+        />
+      );
+    }
+
+    if (options?.allowAltLayouts && effectiveLayout === "board") {
+      const effectiveGroup = groupBy === "none" ? "priority" : groupBy;
+      const groups = groupTasksList(
+        sortTasks(filteredAll),
+        effectiveGroup,
+        today,
+        projectNameMap
+      );
+      return (
+        <GroupedBoard
+          groups={groups}
+          groupBy={effectiveGroup}
+          projectNameMap={projectNameMap}
+          onToggle={handleToggle}
+          onDelete={handleDelete}
+          onOpenNote={handleOpenNote}
+          onOpenDetail={handleOpenDetail}
+          onUpdateTask={async (task, updates) => {
+            await handleUpdate(task, updates);
+          }}
+        />
+      );
+    }
+
+    const sortedVisible = sortTasks(
+      filteredAll.filter((t) => !isHiddenByCollapse(t))
     );
+    const groups = groupTasksList(sortedVisible, groupBy, today, projectNameMap);
+
     return (
       <>
-        {filtered.length === 0 ? (
+        {sortedVisible.length === 0 ? (
           <div className="tf-empty-state">
             <CheckCircle2 size={32} className="tf-empty-icon" />
             <p>{options?.emptyMessage ?? "All clear! No matching tasks."}</p>
           </div>
-        ) : (
+        ) : groupBy === "none" ? (
           <div className="tf-task-list">
-            {filtered.map((task) =>
-              renderTaskRow(task, filtered, options?.showProjectBadge ?? true)
+            {sortedVisible.map((task) =>
+              renderTaskRow(task, sortedVisible, options?.showProjectBadge ?? true)
             )}
           </div>
+        ) : (
+          groups.map((grp) => (
+            <section key={grp.key} className="tf-section-group">
+              <div className="tf-section-header">
+                <h3
+                  className={`tf-section-title ${
+                    grp.isOverdue ? "is-overdue" : ""
+                  }`}
+                >
+                  {grp.label}
+                  <span className="tf-section-count">{grp.tasks.length}</span>
+                </h3>
+              </div>
+              <div className="tf-task-list">
+                {grp.tasks.map((task) =>
+                  renderTaskRow(
+                    task,
+                    grp.tasks,
+                    options?.showProjectBadge ?? true
+                  )
+                )}
+              </div>
+            </section>
+          ))
         )}
 
         <div className="tf-composer-wrapper">
@@ -543,6 +698,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         showProjectBadge: false,
         defaultFilePath: plugin.settings.inboxPath,
         emptyMessage: "Your Inbox is empty. Capture tasks anytime with Quick Add.",
+        allowAltLayouts: true,
       });
     }
 
@@ -684,6 +840,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           projects={snapshot.projects}
           projectNameMap={projectNameMap}
           confirmBeforeDelete={plugin.settings.confirmBeforeDelete}
+          draggingTask={draggingTask}
           onToggle={handleToggle}
           onUpdate={handleUpdate}
           onDelete={handleDelete}
@@ -797,6 +954,39 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       return (
         <div className="tf-filters-page">
           <section className="tf-section-group">
+            <div className="tf-section-header">
+              <h3 className="tf-section-title">Custom Filters</h3>
+              <button
+                type="button"
+                className="tf-btn-secondary tf-btn-xs"
+                onClick={() =>
+                  new FilterModal(plugin.app, plugin.store, null, (created) => {
+                    setActiveView({ kind: "custom-filter", filterId: created.id });
+                  }).open()
+                }
+              >
+                + New Filter
+              </button>
+            </div>
+            <div className="tf-filter-cards">
+              {savedFilters.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className="tf-filter-card"
+                  onClick={() =>
+                    setActiveView({ kind: "custom-filter", filterId: f.id })
+                  }
+                >
+                  <Filter size={15} style={{ color: f.color }} />
+                  <span>{f.name}</span>
+                  <code className="tf-filter-query-pill">{f.query}</code>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="tf-section-group">
             <h3 className="tf-section-title">Priority Filters</h3>
             <div className="tf-filter-cards">
               {(
@@ -851,12 +1041,62 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       );
     }
 
+    if (activeView.kind === "custom-filter") {
+      if (!activeFilter) {
+        return (
+          <div className="tf-empty-state">
+            <Filter size={32} className="tf-empty-icon" />
+            <p>Filter not found or deleted.</p>
+          </div>
+        );
+      }
+      const check = validateFilterQuery(activeFilter.query);
+      if (!check.valid || !check.ast) {
+        return (
+          <div className="tf-empty-state">
+            <Filter size={32} className="tf-empty-icon" />
+            <p>Invalid filter query: {check.error}</p>
+          </div>
+        );
+      }
+      const ast = check.ast;
+      const ctx = {
+        todayStr: today,
+        projectsByPath,
+        inboxPath: plugin.settings.inboxPath,
+      };
+      const matching = snapshot.tasks.filter((t) =>
+        evaluateFilterNode(ast, t, ctx)
+      );
+      return (
+        <>
+          <div className="tf-filter-banner">
+            <code className="tf-filter-query-pill">{activeFilter.query}</code>
+            <button
+              type="button"
+              className="tf-btn-ghost tf-btn-xs"
+              onClick={() =>
+                new FilterModal(plugin.app, plugin.store, activeFilter).open()
+              }
+            >
+              <Edit3 size={12} /> Edit filter
+            </button>
+          </div>
+          {renderTaskList(matching, {
+            emptyMessage: `No tasks match "${activeFilter.query}".`,
+            allowAltLayouts: true,
+          })}
+        </>
+      );
+    }
+
     if (activeView.kind === "priority") {
       const matching = snapshot.tasks.filter(
         (t) => t.priority === activeView.priority
       );
       return renderTaskList(matching, {
         emptyMessage: `No Priority ${activeView.priority} tasks.`,
+        allowAltLayouts: true,
       });
     }
 
@@ -869,6 +1109,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       return renderTaskList(matching, {
         defaultLabel: activeView.label,
         emptyMessage: `No tasks tagged #${activeView.label}.`,
+        allowAltLayouts: true,
       });
     }
 
@@ -882,7 +1123,54 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         );
       }
 
-      if (activeProject.defaultDisplayMode === "board") {
+      if (effectiveLayout === "calendar") {
+        const projTasks = activeProject.sections
+          .flatMap((s) => s.tasks)
+          .filter(filterTask);
+        return (
+          <TaskCalendarLayout
+            tasks={projTasks}
+            mode={calendarMode}
+            weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
+            projects={snapshot.projects}
+            defaultFilePath={activeProject.filePath}
+            onChangeMode={(m) => updateCurrentViewPrefs({ calendarMode: m })}
+            onToggle={handleToggle}
+            onOpenDetail={handleOpenDetail}
+            onRescheduleTask={async (task, dateStr) => {
+              await handleUpdate(task, { dueDate: dateStr });
+            }}
+            onAddTask={handleAddTask}
+          />
+        );
+      }
+
+      if (effectiveLayout === "board") {
+        if (groupBy !== "none") {
+          const projTasks = activeProject.sections
+            .flatMap((s) => s.tasks)
+            .filter(filterTask);
+          const groups = groupTasksList(
+            sortTasks(projTasks),
+            groupBy,
+            today,
+            projectNameMap
+          );
+          return (
+            <GroupedBoard
+              groups={groups}
+              groupBy={groupBy}
+              projectNameMap={projectNameMap}
+              onToggle={handleToggle}
+              onDelete={handleDelete}
+              onOpenNote={handleOpenNote}
+              onOpenDetail={handleOpenDetail}
+              onUpdateTask={async (task, updates) => {
+                await handleUpdate(task, updates);
+              }}
+            />
+          );
+        }
         return (
           <KanbanBoard
             project={activeProject}
@@ -905,35 +1193,79 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         );
       }
 
+      if (groupBy !== "none") {
+        const projTasks = activeProject.sections.flatMap((s) => s.tasks);
+        return renderTaskList(projTasks, {
+          showProjectBadge: false,
+          defaultFilePath: activeProject.filePath,
+        });
+      }
+
       return (
         <div className="tf-project-list">
           {activeProject.sections.map((sec) => {
-            const visible = sec.tasks.filter(
-              (t) => filterTask(t) && !isHiddenByCollapse(t)
+            const visible = sortTasks(
+              sec.tasks.filter((t) => filterTask(t) && !isHiddenByCollapse(t))
             );
             if (sec.headingLine === null && visible.length === 0) return null;
             const secKey = `${activeProject.filePath}::${
               sec.headingLine ?? "__none__"
             }`;
             const secTargetName = sec.headingLine !== null ? sec.name : null;
+            const isSecCollapsed = collapsedSections.has(secKey);
 
             return (
               <section
                 key={sec.headingLine ?? "no-section"}
                 className={`tf-section-group ${
                   dragOverSection === secKey ? "is-section-drop-target" : ""
+                } ${
+                  sec.headingLine !== null && sectionDropLine === sec.headingLine
+                    ? "is-section-reorder-target"
+                    : ""
                 }`}
                 onDragOver={(e) => {
+                  if (
+                    draggingSectionLine !== null &&
+                    sec.headingLine !== null &&
+                    draggingSectionLine !== sec.headingLine
+                  ) {
+                    e.preventDefault();
+                    if (sectionDropLine !== sec.headingLine) {
+                      setSectionDropLine(sec.headingLine);
+                    }
+                    return;
+                  }
                   if (!draggingTask) return;
                   e.preventDefault();
                   if (dragOverSection !== secKey) setDragOverSection(secKey);
                 }}
                 onDragLeave={() => {
                   if (dragOverSection === secKey) setDragOverSection(null);
+                  if (sectionDropLine === sec.headingLine) {
+                    setSectionDropLine(null);
+                  }
                 }}
                 onDrop={(e) => {
+                  if (
+                    draggingSectionLine !== null &&
+                    sec.headingLine !== null &&
+                    draggingSectionLine !== sec.headingLine
+                  ) {
+                    e.preventDefault();
+                    const srcLine = draggingSectionLine;
+                    const tgtLine = sec.headingLine;
+                    setDraggingSectionLine(null);
+                    setSectionDropLine(null);
+                    void plugin.store.reorderSection(
+                      activeProject.filePath,
+                      srcLine,
+                      tgtLine,
+                      srcLine < tgtLine ? "after" : "before"
+                    );
+                    return;
+                  }
                   if (!draggingTask) return;
-                  // Only handle container drop when not handled by child TaskRow
                   if (e.defaultPrevented) return;
                   e.preventDefault();
                   const src = draggingTask;
@@ -952,26 +1284,153 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
               >
                 {sec.headingLine !== null && (
                   <div className="tf-section-header">
-                    <h3 className="tf-section-title">
-                      {sec.name}
-                      <span className="tf-section-count">{visible.length}</span>
-                    </h3>
+                    <div className="tf-section-header-left">
+                      <span
+                        className="tf-section-drag-handle"
+                        draggable
+                        title="Drag to reorder section"
+                        onDragStart={() =>
+                          setDraggingSectionLine(sec.headingLine)
+                        }
+                        onDragEnd={() => {
+                          setDraggingSectionLine(null);
+                          setSectionDropLine(null);
+                        }}
+                      >
+                        <GripVertical size={13} />
+                      </span>
+                      <button
+                        type="button"
+                        className="tf-collapse-btn"
+                        aria-label={
+                          isSecCollapsed ? "Expand section" : "Collapse section"
+                        }
+                        onClick={() =>
+                          setCollapsedSections((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(secKey)) next.delete(secKey);
+                            else next.add(secKey);
+                            return next;
+                          })
+                        }
+                      >
+                        {isSecCollapsed ? (
+                          <ChevronRight size={14} />
+                        ) : (
+                          <ChevronDown size={14} />
+                        )}
+                      </button>
+                      <h3 className="tf-section-title">
+                        {sec.name}
+                        <span className="tf-section-count">{visible.length}</span>
+                      </h3>
+                    </div>
+
+                    <div className="tf-section-menu-wrap">
+                      <button
+                        type="button"
+                        className="tf-action-btn"
+                        title="Section actions"
+                        onClick={() =>
+                          setOpenSectionMenu((prev) =>
+                            prev === secKey ? null : secKey
+                          )
+                        }
+                      >
+                        <MoreHorizontal size={14} />
+                      </button>
+                      {openSectionMenu === secKey && (
+                        <div className="tf-task-menu">
+                          <button
+                            type="button"
+                            className="tf-task-menu-item"
+                            onClick={() => {
+                              setOpenSectionMenu(null);
+                              new TextPromptModal(plugin.app, {
+                                title: "Rename section",
+                                initialValue: sec.name,
+                                submitLabel: "Rename",
+                                onSubmit: (val) => {
+                                  if (sec.headingLine !== null) {
+                                    void plugin.store.renameSection(
+                                      activeProject.filePath,
+                                      sec.headingLine,
+                                      val
+                                    );
+                                  }
+                                },
+                              }).open();
+                            }}
+                          >
+                            Rename section
+                          </button>
+                          <button
+                            type="button"
+                            className="tf-task-menu-item"
+                            onClick={() => {
+                              setOpenSectionMenu(null);
+                              new TextPromptModal(plugin.app, {
+                                title: "Add section above",
+                                placeholder: "Section name...",
+                                submitLabel: "Add",
+                                onSubmit: (val) => {
+                                  void plugin.store.insertSection(
+                                    activeProject.filePath,
+                                    sec.headingLine,
+                                    val,
+                                    "above"
+                                  );
+                                },
+                              }).open();
+                            }}
+                          >
+                            Add section above
+                          </button>
+                          <button
+                            type="button"
+                            className="tf-task-menu-item"
+                            onClick={() => {
+                              setOpenSectionMenu(null);
+                              new TextPromptModal(plugin.app, {
+                                title: "Add section below",
+                                placeholder: "Section name...",
+                                submitLabel: "Add",
+                                onSubmit: (val) => {
+                                  void plugin.store.insertSection(
+                                    activeProject.filePath,
+                                    sec.headingLine,
+                                    val,
+                                    "below"
+                                  );
+                                },
+                              }).open();
+                            }}
+                          >
+                            Add section below
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
-                <div className="tf-task-list">
-                  {visible.map((task) => renderTaskRow(task, visible, false))}
-                </div>
+                {!isSecCollapsed && (
+                  <>
+                    <div className="tf-task-list">
+                      {visible.map((task) => renderTaskRow(task, visible, false))}
+                    </div>
 
-                <InlineTaskComposer
-                  projects={snapshot.projects}
-                  availableLabels={snapshot.labels}
-                  defaultFilePath={activeProject.filePath}
-                  defaultSection={sec.headingLine !== null ? sec.name : null}
-                  defaultDueDate={selectedDate}
-                  compact
-                  onAdd={handleAddTask}
-                />
+                    <InlineTaskComposer
+                      projects={snapshot.projects}
+                      availableLabels={snapshot.labels}
+                      defaultFilePath={activeProject.filePath}
+                      defaultSection={sec.headingLine !== null ? sec.name : null}
+                      defaultDueDate={selectedDate}
+                      compact
+                      onAdd={handleAddTask}
+                    />
+                  </>
+                )}
               </section>
             );
           })}
@@ -980,10 +1439,16 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
             <button
               type="button"
               className="tf-inline-trigger"
-              onClick={() => {
-                const name = `Section ${activeProject.sections.length}`;
-                void plugin.store.addSection(activeProject.filePath, name);
-              }}
+              onClick={() =>
+                new TextPromptModal(plugin.app, {
+                  title: "Add section",
+                  placeholder: "Section name...",
+                  submitLabel: "Add section",
+                  onSubmit: (val) => {
+                    void plugin.store.addSection(activeProject.filePath, val);
+                  },
+                }).open()
+              }
             >
               <Plus size={14} /> Add section
             </button>
@@ -1000,6 +1465,8 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       {sidebarOpen && (
         <Sidebar
           snapshot={snapshot}
+          savedFilters={savedFilters}
+          projectsFolder={plugin.settings.projectsFolder}
           calendarEvents={calSnapshot.events}
           calendarTodos={visibleCalendarTodos}
           calendarCount={calSnapshot.events.length + calSnapshot.todos.filter((t) => !t.completed).length}
@@ -1013,17 +1480,37 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           onSelectDate={(d) => setSelectedDate(d)}
           onSelectView={(v) => {
             setSearchQuery("");
-            setPriorityFilter("all");
             setSelectedIds(new Set());
+            setViewOptionsOpen(false);
             setActiveView(v);
           }}
           onOpenQuickAdd={() => plugin.openQuickAdd(activeView)}
-          onCreateProject={async (name, mode) => {
-            const created = await plugin.store.createProject(name, mode);
+          onCreateProject={async (name, mode, parentFolder) => {
+            const created = await plugin.store.createProject(
+              name,
+              mode,
+              parentFolder
+            );
             if (created) {
               setActiveView({ kind: "project", filePath: created.filePath });
             }
           }}
+          onEditProject={(proj) => {
+            new ProjectSettingsModal(plugin.app, plugin.store, proj, {
+              onProjectDeleted: () => setActiveView({ kind: "inbox" }),
+              onProjectChanged: (nextPath) =>
+                setActiveView({ kind: "project", filePath: nextPath }),
+            }).open();
+          }}
+          onCreateFilter={() => {
+            new FilterModal(plugin.app, plugin.store, null, (created) => {
+              setActiveView({ kind: "custom-filter", filterId: created.id });
+            }).open();
+          }}
+          onEditFilter={(f) => {
+            new FilterModal(plugin.app, plugin.store, f).open();
+          }}
+          onToggleFilterFavorite={(id) => plugin.store.toggleFilterFavorite(id)}
           onDropTaskToFile={handleDropToFile}
         />
       )}
@@ -1039,6 +1526,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
             >
               <Menu size={18} />
             </button>
+            {activeProject?.icon && (
+              <span className="tf-header-project-icon">{activeProject.icon}</span>
+            )}
             <h1 className="tf-header-title">{renderHeaderTitle()}</h1>
             {activeView.kind === "today" && !selectedDate && (
               <span className="tf-header-subtitle">
@@ -1046,8 +1536,26 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
                   weekday: "short",
                   month: "short",
                   day: "numeric",
-                })}
+                })}{" "}
+                · {snapshot.todayCount}{" "}
+                {snapshot.todayCount === 1 ? "task" : "tasks"}
               </span>
+            )}
+            {activeProject && (
+              <button
+                type="button"
+                className="tf-icon-btn"
+                title="Project actions (Rename, Color, Icon, Archive, Duplicate, Delete)"
+                onClick={() =>
+                  new ProjectSettingsModal(plugin.app, plugin.store, activeProject, {
+                    onProjectDeleted: () => setActiveView({ kind: "inbox" }),
+                    onProjectChanged: (nextPath) =>
+                      setActiveView({ kind: "project", filePath: nextPath }),
+                  }).open()
+                }
+              >
+                <MoreHorizontal size={16} />
+              </button>
             )}
             {selectedDate && (
               <button
@@ -1092,28 +1600,56 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
               </button>
             )}
 
-            <select
-              className="tf-toolbar-select"
-              value={priorityFilter}
-              onChange={(e) => {
-                const val = e.target.value;
-                setPriorityFilter(
-                  val === "all" ? "all" : (parseInt(val, 10) as Priority)
-                );
-              }}
-              title="Filter by priority"
-            >
-              <option value="all">All priorities</option>
-              <option value={1}>P1 Urgent</option>
-              <option value={2}>P2 High</option>
-              <option value={3}>P3 Medium</option>
-              <option value={4}>P4 Normal</option>
-            </select>
+            <div className="tf-view-options-wrap">
+              <button
+                type="button"
+                className={`tf-toolbar-btn ${
+                  viewOptionsOpen ||
+                  priorityFilter !== "all" ||
+                  labelFilter !== null ||
+                  sortBy !== "default" ||
+                  groupBy !== "none"
+                    ? "is-active"
+                    : ""
+                }`}
+                onClick={() => setViewOptionsOpen((v) => !v)}
+                title="Layout, Sort, Group & Filter options"
+              >
+                <SlidersHorizontal size={14} />
+                <span>View</span>
+              </button>
+              {viewOptionsOpen && (
+                <ViewOptionsPopover
+                  prefs={currentPrefs}
+                  availableLabels={snapshot.labels}
+                  supportsCalendarLayout={
+                    activeView.kind !== "calendar" &&
+                    activeView.kind !== "filters" &&
+                    activeView.kind !== "upcoming" &&
+                    activeView.kind !== "today"
+                  }
+                  supportsBoardLayout={
+                    activeView.kind !== "calendar" &&
+                    activeView.kind !== "filters" &&
+                    activeView.kind !== "upcoming" &&
+                    activeView.kind !== "today"
+                  }
+                  showGroupControls={
+                    activeView.kind !== "calendar" &&
+                    activeView.kind !== "filters"
+                  }
+                  onUpdatePrefs={updateCurrentViewPrefs}
+                  onClose={() => setViewOptionsOpen(false)}
+                />
+              )}
+            </div>
 
             <button
               type="button"
               className={`tf-toolbar-btn ${showCompleted ? "is-active" : ""}`}
-              onClick={() => setShowCompleted((v) => !v)}
+              onClick={() =>
+                updateCurrentViewPrefs({ showCompleted: !showCompleted })
+              }
               title={
                 showCompleted ? "Hide completed tasks" : "Show completed tasks"
               }
@@ -1127,16 +1663,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
                 <button
                   type="button"
                   className={`tf-switch-btn ${
-                    activeProject.defaultDisplayMode === "list"
-                      ? "is-active"
-                      : ""
+                    effectiveLayout === "list" ? "is-active" : ""
                   }`}
-                  onClick={() =>
-                    void plugin.store.setProjectDisplayMode(
-                      activeProject.filePath,
-                      "list"
-                    )
-                  }
+                  onClick={() => updateCurrentViewPrefs({ layout: "list" })}
                   title="List view"
                 >
                   <List size={15} />
@@ -1145,20 +1674,24 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
                 <button
                   type="button"
                   className={`tf-switch-btn ${
-                    activeProject.defaultDisplayMode === "board"
-                      ? "is-active"
-                      : ""
+                    effectiveLayout === "board" ? "is-active" : ""
                   }`}
-                  onClick={() =>
-                    void plugin.store.setProjectDisplayMode(
-                      activeProject.filePath,
-                      "board"
-                    )
-                  }
+                  onClick={() => updateCurrentViewPrefs({ layout: "board" })}
                   title="Board view"
                 >
                   <LayoutGrid size={15} />
                   <span>Board</span>
+                </button>
+                <button
+                  type="button"
+                  className={`tf-switch-btn ${
+                    effectiveLayout === "calendar" ? "is-active" : ""
+                  }`}
+                  onClick={() => updateCurrentViewPrefs({ layout: "calendar" })}
+                  title="Calendar view"
+                >
+                  <Calendar size={15} />
+                  <span>Calendar</span>
                 </button>
               </div>
             )}
@@ -1221,9 +1754,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
 
         <div
           className={`tf-content ${
-            activeProject?.defaultDisplayMode === "board"
-              ? "is-board-content"
-              : ""
+            effectiveLayout === "board" ? "is-board-content" : ""
           }`}
         >
           {renderMainContent()}

@@ -1,5 +1,12 @@
-import React, { useState } from "react";
-import { addDays, formatHumanDate, getTodayStr, parseLocalDate } from "../../core/dateUtils";
+import React, { useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  addDays,
+  formatHumanDate,
+  formatLocalDate,
+  getTodayStr,
+  parseLocalDate,
+} from "../../core/dateUtils";
 import {
   CalendarEvent,
   CalendarTodo,
@@ -20,6 +27,7 @@ interface UpcomingViewProps {
   projects: ProjectInfo[];
   projectNameMap: Map<string, string>;
   confirmBeforeDelete: boolean;
+  draggingTask?: TaskItem | null;
   onToggle: (task: TaskItem) => Promise<void>;
   onUpdate: (
     task: TaskItem,
@@ -60,6 +68,7 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
   projects,
   projectNameMap,
   confirmBeforeDelete,
+  draggingTask = null,
   onToggle,
   onUpdate,
   onDelete,
@@ -73,28 +82,109 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
   onRescheduleTasks,
   renderTaskRow,
 }) => {
-  const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const today = getTodayStr();
-  const openTasks = tasks.filter((t) => !t.completed && t.dueDate !== null);
+  const [stripAnchor, setStripAnchor] = useState(today);
+  const [focusedDay, setFocusedDay] = useState(today);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [dragOverDate, setDragOverDate] = useState<string | null>(null);
+  const daySectionRefs = useRef<Map<string, HTMLElement>>(new Map());
 
-  const overdue = openTasks
-    .filter((t) => t.dueDate! < today)
-    .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || a.priority - b.priority);
+  const openTasks = useMemo(
+    () => tasks.filter((t) => !t.completed && t.dueDate !== null),
+    [tasks]
+  );
 
-  const days: string[] = [];
-  for (let i = 0; i < 14; i++) {
-    days.push(addDays(today, i));
-  }
-  const lastDay = days[days.length - 1];
+  const overdue = useMemo(
+    () =>
+      openTasks
+        .filter((t) => t.dueDate! < today)
+        .sort(
+          (a, b) =>
+            a.dueDate!.localeCompare(b.dueDate!) || a.priority - b.priority
+        ),
+    [openTasks, today]
+  );
 
-  const laterTasks = openTasks
-    .filter((t) => t.dueDate! > lastDay)
-    .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || a.priority - b.priority);
-
-  const rescheduleAllOverdueToday = async () => {
-    for (const t of overdue) {
-      await onUpdate(t, { dueDate: today });
+  // Horizontal 7-day strip starting at the week containing stripAnchor
+  const weekStripDays = useMemo(() => {
+    const anchorDate = parseLocalDate(stripAnchor) ?? new Date();
+    const dow = anchorDate.getDay();
+    const offsetToWeekStart = weekStartsOnMonday ? (dow + 6) % 7 : dow;
+    const weekStart = addDays(stripAnchor, -offsetToWeekStart);
+    const out: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      out.push(addDays(weekStart, i));
     }
+    return out;
+  }, [stripAnchor, weekStartsOnMonday]);
+
+  const agendaDays = useMemo(() => {
+    const start = stripAnchor < today ? today : stripAnchor;
+    const out: string[] = [];
+    for (let i = 0; i < 14; i++) {
+      out.push(addDays(start, i));
+    }
+    return out;
+  }, [stripAnchor, today]);
+
+  const lastAgendaDay = agendaDays[agendaDays.length - 1];
+
+  const laterTasks = useMemo(
+    () =>
+      openTasks
+        .filter((t) => t.dueDate! > lastAgendaDay)
+        .sort(
+          (a, b) =>
+            a.dueDate!.localeCompare(b.dueDate!) || a.priority - b.priority
+        ),
+    [openTasks, lastAgendaDay]
+  );
+
+  const countByDate = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const t of openTasks) {
+      if (!t.dueDate) continue;
+      map.set(t.dueDate, (map.get(t.dueDate) ?? 0) + 1);
+    }
+    return map;
+  }, [openTasks]);
+
+  const anchorMonthValue = stripAnchor.slice(0, 7);
+
+  const handleMonthJump = (ym: string) => {
+    const match = /^(\d{4})-(\d{2})$/.exec(ym);
+    if (!match) return;
+    const year = parseInt(match[1], 10);
+    const month0 = parseInt(match[2], 10) - 1;
+    const firstStr = formatLocalDate(new Date(year, month0, 1));
+    setStripAnchor(firstStr);
+    setFocusedDay(firstStr);
+  };
+
+  const scrollToDay = (dayStr: string) => {
+    setFocusedDay(dayStr);
+    if (dayStr < agendaDays[0] || dayStr > lastAgendaDay) {
+      setStripAnchor(dayStr);
+    }
+    window.setTimeout(() => {
+      const el = daySectionRefs.current.get(dayStr);
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 10);
+  };
+
+  const resolveDraggedTask = (e: React.DragEvent): TaskItem | null => {
+    if (draggingTask) return draggingTask;
+    const id = e.dataTransfer.getData("text/plain");
+    if (!id) return null;
+    return tasks.find((t) => t.id === id) ?? null;
+  };
+
+  const handleDropOnDay = async (e: React.DragEvent, targetDay: string) => {
+    e.preventDefault();
+    setDragOverDate(null);
+    const task = resolveDraggedTask(e);
+    if (!task || task.dueDate === targetDay) return;
+    await onUpdate(task, { dueDate: targetDay });
   };
 
   const formatDayHeader = (dateStr: string): string => {
@@ -114,6 +204,92 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
 
   return (
     <div className="tf-upcoming-list">
+      {/* Horizontal Week / Day Strip with Month Jump & Drag-to-Reschedule */}
+      <div className="tf-upcoming-strip-card">
+        <div className="tf-upcoming-strip-controls">
+          <div className="tf-upcoming-month-wrap">
+            <input
+              type="month"
+              className="tf-upcoming-month-input"
+              value={anchorMonthValue}
+              onChange={(e) => handleMonthJump(e.target.value)}
+              aria-label="Jump to month"
+            />
+          </div>
+
+          <div className="tf-upcoming-week-nav">
+            <button
+              type="button"
+              className="tf-btn-secondary tf-btn-xs"
+              onClick={() => {
+                setStripAnchor(today);
+                setFocusedDay(today);
+              }}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              className="tf-btn-ghost tf-btn-xs"
+              aria-label="Previous week"
+              onClick={() => setStripAnchor(addDays(stripAnchor, -7))}
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <button
+              type="button"
+              className="tf-btn-ghost tf-btn-xs"
+              aria-label="Next week"
+              onClick={() => setStripAnchor(addDays(stripAnchor, 7))}
+            >
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        </div>
+
+        <div className="tf-upcoming-strip-days">
+          {weekStripDays.map((dayStr) => {
+            const d = parseLocalDate(dayStr);
+            const count = countByDate.get(dayStr) ?? 0;
+            const isToday = dayStr === today;
+            const isPast = dayStr < today;
+            const isFocused = dayStr === focusedDay;
+            const isDrop = dragOverDate === `strip:${dayStr}`;
+
+            return (
+              <button
+                key={dayStr}
+                type="button"
+                className={`tf-upcoming-day-pill ${isToday ? "is-today" : ""} ${
+                  isFocused ? "is-focused" : ""
+                } ${isPast ? "is-past" : ""} ${isDrop ? "is-drop-target" : ""}`}
+                onClick={() => scrollToDay(dayStr)}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (dragOverDate !== `strip:${dayStr}`) {
+                    setDragOverDate(`strip:${dayStr}`);
+                  }
+                }}
+                onDragLeave={() => {
+                  if (dragOverDate === `strip:${dayStr}`) {
+                    setDragOverDate(null);
+                  }
+                }}
+                onDrop={(e) => void handleDropOnDay(e, dayStr)}
+              >
+                <span className="tf-strip-wd">
+                  {d?.toLocaleDateString(undefined, { weekday: "short" })}
+                </span>
+                <span className="tf-strip-num">
+                  {d?.getDate() ?? dayStr.slice(8)}
+                </span>
+                {count > 0 && <span className="tf-strip-count">{count}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {overdue.length > 0 && (
         <section className="tf-section-group">
           <div className="tf-section-header">
@@ -148,30 +324,30 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
               )}
             </div>
           </div>
-              <div className="tf-task-list">
-                {overdue.map((task) =>
-                  renderTaskRow ? (
-                    renderTaskRow(task, overdue)
-                  ) : (
-                    <TaskRow
-                      key={task.id}
-                      task={task}
-                      projectName={projectNameMap.get(task.filePath)}
-                      confirmBeforeDelete={confirmBeforeDelete}
-                      onToggle={onToggle}
-                      onUpdate={onUpdate}
-                      onDelete={onDelete}
-                      onOpenNote={onOpenNote}
-                      onSelectLabel={onSelectLabel}
-                      onSelectProject={onSelectProject}
-                    />
-                  )
-                )}
-              </div>
+          <div className="tf-task-list">
+            {overdue.map((task) =>
+              renderTaskRow ? (
+                renderTaskRow(task, overdue)
+              ) : (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  projectName={projectNameMap.get(task.filePath)}
+                  confirmBeforeDelete={confirmBeforeDelete}
+                  onToggle={onToggle}
+                  onUpdate={onUpdate}
+                  onDelete={onDelete}
+                  onOpenNote={onOpenNote}
+                  onSelectLabel={onSelectLabel}
+                  onSelectProject={onSelectProject}
+                />
+              )
+            )}
+          </div>
         </section>
       )}
 
-      {days.map((dayStr) => {
+      {agendaDays.map((dayStr) => {
         const dayTasks = openTasks
           .filter((t) => t.dueDate === dayStr)
           .sort((a, b) => a.priority - b.priority);
@@ -181,9 +357,32 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
         const dayCalTodos = calendarTodos.filter(
           (t) => !t.completed && t.dueDate === dayStr
         );
+        const isSectionDrop = dragOverDate === `sec:${dayStr}`;
 
         return (
-          <section key={dayStr} className="tf-section-group">
+          <section
+            key={dayStr}
+            ref={(el) => {
+              if (el) daySectionRefs.current.set(dayStr, el);
+              else daySectionRefs.current.delete(dayStr);
+            }}
+            className={`tf-section-group ${
+              isSectionDrop ? "is-section-drop-target" : ""
+            }`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (dragOverDate !== `sec:${dayStr}`) {
+                setDragOverDate(`sec:${dayStr}`);
+              }
+            }}
+            onDragLeave={() => {
+              if (dragOverDate === `sec:${dayStr}`) setDragOverDate(null);
+            }}
+            onDrop={(e) => {
+              if (e.defaultPrevented) return;
+              void handleDropOnDay(e, dayStr);
+            }}
+          >
             <div className="tf-section-header">
               <h3 className="tf-section-title">
                 {formatDayHeader(dayStr)}

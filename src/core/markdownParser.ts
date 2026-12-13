@@ -18,6 +18,7 @@ const TIME_EMOJI_REGEX = /⏰\s*(\d{2}:\d{2})/u;
 const DURATION_REGEX = /⏱\s*(\d+\s*h(?:\s*\d+\s*m)?|\d+\s*m)/iu;
 const REMINDER_REGEX = /🔔\s*(-\d+[mh]|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}|\d{2}:\d{2})/iu;
 const COMPLETED_DATE_REGEX = /✅\s*(\d{4}-\d{2}-\d{2})/u;
+const CREATED_DATE_REGEX = /➕\s*(\d{4}-\d{2}-\d{2})/u;
 const RECURRENCE_REGEX = /🔁\s*([^📅✅🎯⏱🔔➕🔺⏫🔼🔽⏬⏰#\n^]+)/u;
 const BLOCK_ID_REGEX = /\s+\^(tf-[a-zA-Z0-9_-]+)\s*$/;
 const PRIORITY_EMOJI_MAP: Record<string, Priority> = {
@@ -33,6 +34,10 @@ export interface ParsedFileResult {
   filePath: string;
   frontmatterDisplayMode: ProjectDisplayMode | null;
   frontmatterProjectName: string | null;
+  frontmatterColor: string | null;
+  frontmatterIcon: string | null;
+  frontmatterFavorite: boolean;
+  frontmatterArchived: boolean;
   sections: ProjectSection[];
   tasks: TaskItem[];
 }
@@ -68,13 +73,29 @@ function parseFrontmatterHints(lines: string[]): {
   endLine: number;
   displayMode: ProjectDisplayMode | null;
   projectName: string | null;
+  color: string | null;
+  icon: string | null;
+  favorite: boolean;
+  archived: boolean;
 } {
   if (lines.length === 0 || lines[0].trim() !== "---") {
-    return { endLine: -1, displayMode: null, projectName: null };
+    return {
+      endLine: -1,
+      displayMode: null,
+      projectName: null,
+      color: null,
+      icon: null,
+      favorite: false,
+      archived: false,
+    };
   }
   let endLine = -1;
   let displayMode: ProjectDisplayMode | null = null;
   let projectName: string | null = null;
+  let color: string | null = null;
+  let icon: string | null = null;
+  let favorite = false;
+  let archived = false;
 
   for (let i = 1; i < lines.length; i++) {
     const trimmed = lines[i].trim();
@@ -82,7 +103,7 @@ function parseFrontmatterHints(lines: string[]): {
       endLine = i;
       break;
     }
-    const kv = /^([a-zA-Z0-9_-]+)\s*:\s*(.+)$/.exec(trimmed);
+    const kv = /^([a-zA-Z0-9_-]+)\s*:\s*(.*)$/.exec(trimmed);
     if (kv) {
       const key = kv[1].toLowerCase();
       const val = kv[2].replace(/^["']|["']$/g, "").trim();
@@ -92,11 +113,82 @@ function parseFrontmatterHints(lines: string[]): {
       } else if (key === "kanban-plugin" && val.length > 0) {
         displayMode = "board";
       } else if (key === "project-name" || key === "taskflow-name") {
-        projectName = val;
+        if (val) projectName = val;
+      } else if (key === "taskflow-color") {
+        if (val) color = val;
+      } else if (key === "taskflow-icon") {
+        if (val) icon = val;
+      } else if (key === "taskflow-favorite") {
+        favorite = val.toLowerCase() === "true";
+      } else if (key === "taskflow-archived") {
+        archived = val.toLowerCase() === "true";
       }
     }
   }
-  return { endLine, displayMode, projectName };
+  return { endLine, displayMode, projectName, color, icon, favorite, archived };
+}
+
+/**
+ * Updates, inserts, or removes YAML frontmatter properties safely while preserving other properties.
+ */
+export function updateFrontmatterInContent(
+  content: string,
+  updates: Record<string, string | boolean | null>
+): string {
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.length === 0 ? [] : content.split(/\r?\n/);
+
+  const formatLine = (key: string, val: string | boolean): string => {
+    if (typeof val === "boolean") return `${key}: ${val ? "true" : "false"}`;
+    const needsQuotes = /[:#{}[\],&*!|>'"%@`]|^\s|\s$/.test(val) || val === "";
+    return needsQuotes
+      ? `${key}: "${val.replace(/"/g, '\\"')}"`
+      : `${key}: ${val}`;
+  };
+
+  if (lines.length > 0 && lines[0].trim() === "---") {
+    let endIdx = -1;
+    for (let i = 1; i < lines.length; i++) {
+      const t = lines[i].trim();
+      if (t === "---" || t === "...") {
+        endIdx = i;
+        break;
+      }
+    }
+    if (endIdx !== -1) {
+      const fmLines = lines.slice(1, endIdx);
+      const seen = new Set<string>();
+      const nextFm: string[] = [];
+
+      for (const fmLine of fmLines) {
+        const kv = /^([a-zA-Z0-9_-]+)\s*:/.exec(fmLine.trim());
+        if (kv && kv[1] in updates) {
+          seen.add(kv[1]);
+          const val = updates[kv[1]];
+          if (val !== null) {
+            nextFm.push(formatLine(kv[1], val));
+          }
+        } else {
+          nextFm.push(fmLine);
+        }
+      }
+
+      for (const [k, v] of Object.entries(updates)) {
+        if (!seen.has(k) && v !== null) {
+          nextFm.push(formatLine(k, v));
+        }
+      }
+
+      return ["---", ...nextFm, "---", ...lines.slice(endIdx + 1)].join(newline);
+    }
+  }
+
+  const newFm: string[] = [];
+  for (const [k, v] of Object.entries(updates)) {
+    if (v !== null) newFm.push(formatLine(k, v));
+  }
+  if (newFm.length === 0) return content;
+  return ["---", ...newFm, "---", ...lines].join(newline);
 }
 
 export function parseTaskBody(rawBody: string): {
@@ -108,6 +200,7 @@ export function parseTaskBody(rawBody: string): {
   durationMinutes: number | null;
   reminder: string | null;
   completedDate: string | null;
+  createdDate: string | null;
   recurrence: string | null;
   labels: string[];
   blockId: string | null;
@@ -173,6 +266,14 @@ export function parseTaskBody(rawBody: string): {
     working = working.replace(compMatch[0], " ");
   }
 
+  // Created date (➕ YYYY-MM-DD)
+  let createdDate: string | null = null;
+  const createdMatch = CREATED_DATE_REGEX.exec(working);
+  if (createdMatch) {
+    createdDate = createdMatch[1];
+    working = working.replace(createdMatch[0], " ");
+  }
+
   // Recurrence
   let recurrence: string | null = null;
   const recMatch = RECURRENCE_REGEX.exec(working);
@@ -219,6 +320,7 @@ export function parseTaskBody(rawBody: string): {
     durationMinutes,
     reminder,
     completedDate,
+    createdDate,
     recurrence,
     labels,
     blockId,
@@ -238,6 +340,7 @@ export function serializeTaskLine(params: {
   durationMinutes?: number | null;
   reminder?: string | null;
   completedDate?: string | null;
+  createdDate?: string | null;
   recurrence?: string | null;
   labels?: string[];
   blockId?: string | null;
@@ -289,6 +392,10 @@ export function serializeTaskLine(params: {
 
   if (params.reminder && params.reminder.trim().length > 0) {
     parts.push(`🔔 ${params.reminder.trim()}`);
+  }
+
+  if (params.createdDate) {
+    parts.push(`➕ ${params.createdDate}`);
   }
 
   if (params.completed && params.completedDate) {
@@ -495,6 +602,7 @@ export function parseMarkdownFile(
         durationMinutes: parsed.durationMinutes,
         reminder: parsed.reminder,
         completedDate: parsed.completedDate,
+        createdDate: parsed.createdDate,
         recurrence: parsed.recurrence,
         labels: parsed.labels,
         section: currentSection.headingLine !== null ? currentSection.name : null,
@@ -513,6 +621,10 @@ export function parseMarkdownFile(
     filePath,
     frontmatterDisplayMode: fm.displayMode,
     frontmatterProjectName: fm.projectName,
+    frontmatterColor: fm.color,
+    frontmatterIcon: fm.icon,
+    frontmatterFavorite: fm.favorite,
+    frontmatterArchived: fm.archived,
     sections,
     tasks,
   };
@@ -683,6 +795,7 @@ export function toggleTaskInContent(
           dueTime: parsed.dueTime,
           durationMinutes: parsed.durationMinutes,
           reminder: parsed.reminder,
+          createdDate: parsed.createdDate,
           completedDate: null,
           recurrence: adv.nextRule ?? parsed.recurrence,
           labels: parsed.labels,
@@ -700,6 +813,7 @@ export function toggleTaskInContent(
           dueTime: parsed.dueTime,
           deadline: parsed.deadline,
           durationMinutes: parsed.durationMinutes,
+          createdDate: parsed.createdDate,
           completedDate: todayStr,
           recurrence: parsed.recurrence,
           labels: parsed.labels,
@@ -728,6 +842,7 @@ export function toggleTaskInContent(
       deadline: parsed.deadline,
       durationMinutes: parsed.durationMinutes,
       reminder: parsed.reminder,
+      createdDate: parsed.createdDate,
       completedDate: todayStr,
       recurrence: parsed.recurrence,
       labels: parsed.labels,
@@ -755,6 +870,7 @@ export function toggleTaskInContent(
               deadline: cp.deadline,
               durationMinutes: cp.durationMinutes,
               reminder: cp.reminder,
+              createdDate: cp.createdDate,
               completedDate: todayStr,
               recurrence: cp.recurrence,
               labels: cp.labels,
@@ -776,6 +892,7 @@ export function toggleTaskInContent(
       deadline: parsed.deadline,
       durationMinutes: parsed.durationMinutes,
       reminder: parsed.reminder,
+      createdDate: parsed.createdDate,
       completedDate: null,
       recurrence: parsed.recurrence,
       labels: parsed.labels,
@@ -841,6 +958,7 @@ export function updateTaskInContent(
         ? updates.durationMinutes
         : parsed.durationMinutes,
     reminder: updates.reminder !== undefined ? updates.reminder : parsed.reminder,
+    createdDate: parsed.createdDate,
     completedDate: completed ? parsed.completedDate ?? todayStr : null,
     recurrence:
       updates.recurrence !== undefined ? updates.recurrence : parsed.recurrence,
@@ -1148,5 +1266,134 @@ export function addSectionToContent(
     lines.push("");
   }
   lines.push(`## ${cleanName}`, "");
+  return lines.join(newline);
+}
+
+/**
+ * Computes `[startLine, endLine]` (inclusive) for a `## Section` heading block.
+ */
+function getSectionBlockRange(
+  lines: string[],
+  headingLine: number
+): { start: number; end: number } | null {
+  if (headingLine < 0 || headingLine >= lines.length) return null;
+  if (!HEADING_REGEX.test(lines[headingLine])) return null;
+  let end = lines.length - 1;
+  let inFence = false;
+  let fenceMarker = "";
+  for (let i = headingLine + 1; i < lines.length; i++) {
+    const fm = FENCE_REGEX.exec(lines[i]);
+    if (fm) {
+      const m = fm[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceMarker = m;
+      } else if (m === fenceMarker) {
+        inFence = false;
+        fenceMarker = "";
+      }
+      continue;
+    }
+    if (!inFence && HEADING_REGEX.test(lines[i])) {
+      end = i - 1;
+      break;
+    }
+  }
+  return { start: headingLine, end };
+}
+
+/**
+ * Inserts a new `## Section` directly above or below an existing section heading block.
+ */
+export function insertSectionInContent(
+  content: string,
+  anchorHeadingLine: number | null,
+  sectionName: string,
+  position: "above" | "below"
+): string {
+  const cleanName = sectionName.trim();
+  if (!cleanName) return content;
+  if (anchorHeadingLine === null) {
+    return addSectionToContent(content, cleanName);
+  }
+  const parsed = parseMarkdownFile("tmp.md", content);
+  const exists = parsed.sections.some(
+    (s) =>
+      s.headingLine !== null &&
+      s.name.toLowerCase() === cleanName.toLowerCase()
+  );
+  if (exists) return content;
+
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/);
+  const range = getSectionBlockRange(lines, anchorHeadingLine);
+  if (!range) return addSectionToContent(content, cleanName);
+
+  if (position === "above") {
+    lines.splice(range.start, 0, `## ${cleanName}`, "");
+  } else {
+    let insertAt = range.end + 1;
+    const prefix = insertAt > 0 && lines[insertAt - 1].trim() !== "" ? [""] : [];
+    lines.splice(insertAt, 0, ...prefix, `## ${cleanName}`, "");
+  }
+  return lines.join(newline);
+}
+
+/**
+ * Renames a Markdown heading section while preserving its heading `#` level.
+ */
+export function renameSectionInContent(
+  content: string,
+  headingLine: number,
+  newName: string
+): string {
+  const cleanName = newName.trim();
+  if (!cleanName) return content;
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/);
+  if (headingLine < 0 || headingLine >= lines.length) return content;
+  const hm = HEADING_REGEX.exec(lines[headingLine]);
+  if (!hm) return content;
+  lines[headingLine] = `${hm[1]} ${cleanName}`;
+  return lines.join(newline);
+}
+
+/**
+ * Moves an entire `## Section` heading block (and all its tasks/descriptions/subtasks)
+ * before or after another `## Section` heading block in the same note.
+ */
+export function reorderSectionInContent(
+  content: string,
+  sourceHeadingLine: number,
+  targetHeadingLine: number,
+  position: "before" | "after"
+): string {
+  if (sourceHeadingLine === targetHeadingLine) return content;
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/);
+  const srcRange = getSectionBlockRange(lines, sourceHeadingLine);
+  const tgtRange = getSectionBlockRange(lines, targetHeadingLine);
+  if (!srcRange || !tgtRange) return content;
+
+  const srcCount = srcRange.end - srcRange.start + 1;
+  const srcBlock = lines.splice(srcRange.start, srcCount);
+  if (srcBlock.length > 0 && srcBlock[srcBlock.length - 1].trim() !== "") {
+    srcBlock.push("");
+  }
+
+  const shift = tgtRange.start > srcRange.start ? -srcCount : 0;
+  const newTargetStart = tgtRange.start + shift;
+  const newTargetEnd = tgtRange.end + shift;
+
+  const insertAt = position === "before" ? newTargetStart : newTargetEnd + 1;
+  if (
+    position === "after" &&
+    insertAt > 0 &&
+    lines[insertAt - 1] !== undefined &&
+    lines[insertAt - 1].trim() !== ""
+  ) {
+    srcBlock.unshift("");
+  }
+  lines.splice(insertAt, 0, ...srcBlock);
   return lines.join(newline);
 }

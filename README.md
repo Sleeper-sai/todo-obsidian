@@ -45,13 +45,15 @@ A 100% local-first, Todoist-style task manager plugin for Obsidian built directl
 
 ### Today
 
+- Shows today's date and live task count in the header (`Today · N tasks`).
 - Surfaces all open tasks due **today** (`📅 YYYY-MM-DD`) plus **overdue** tasks (`< today`).
-- Includes an **Overdue** section with a one-click **Reschedule to Today** button to move all overdue tasks to today's date in-place.
+- Includes an **Overdue** section with a **Reschedule** popover (`Today`, `Tomorrow`, `This weekend`, `Next week`, `No date`, or month calendar) to move all overdue tasks at once.
 - Inline **+ Add task** composer automatically defaults new tasks in this view to today's date.
 
 ### Upcoming
 
-- Shows an **Overdue** section (with **Reschedule to Today**), followed by a **14-day day-by-day agenda** (`Dec 13 · Today · Sunday`, `Dec 14 · Tomorrow · Monday`, etc.), and a **Later** section for tasks scheduled further out.
+- Features a **horizontal week/day strip** with **month jump**, `‹` / `›` week navigation, per-day task counts, and **drag-to-reschedule** directly onto any day pill or day section.
+- Shows an **Overdue** section (with **Reschedule** popover), followed by a **14-day day-by-day agenda** (`Dec 13 · Today · Sunday`, `Dec 14 · Tomorrow · Monday`, etc.), and a **Later** section for tasks scheduled further out.
 - Each day includes an inline **+ Add task** button pre-filled with that day's date.
 
 ### Calendar (Google, Microsoft & Local)
@@ -72,24 +74,27 @@ A 100% local-first, Todoist-style task manager plugin for Obsidian built directl
   - **Vault file or folder**: `.ics` files inside your Obsidian vault (auto-refreshes when modified).
 - Supports `RRULE` recurring event expansion, `EXDATE` exclusions, UTC & Windows/IANA timezones, and one-click **Import** into your Markdown tasks with duplicate tracking.
 
-### Filters & Labels
+### Filters, Labels & View Layouts
 
-- **Priority Filters**: Jump straight to **Priority 1 (Urgent)**, **Priority 2 (High)**, or **Priority 3 (Medium)** tasks with live open counts.
-- **Labels**: Aggregates all `#tag` labels across your vault into a clickable directory in both the sidebar and the **Filters & Labels** view.
-- **Global Search & Toolbar Filters**: Filter any view by keyword (matching task title, `#label`, or project name), priority (`All`, `P1`–`P4`), or completed task visibility.
+- **Custom Todoist-Syntax Filters**: Create saved filters in the sidebar (with color, favorite star, edit/delete, and live syntax validation) supporting boolean `&`, `|`, `!`, `( )`, `today`, `overdue`, `no date`, `7 days`, `due before: +14 days`, `p1`-`p4`, `#Project` (`##Project` for sub-projects), `@label`, `!@label`, `subtask` / `!subtask`, `search: text`, and `created` (`➕ YYYY-MM-DD`).
+- **Priority & Label Directories**: Jump to **Priority 1–3** or any `#label` from the sidebar or **Filters & Labels** view.
+- **Per-View Layouts, Sort & Group**: Click **View** in any view's header to switch between **List**, **Board**, and **Calendar (Month / Week)** layouts, **Sort** by (`date`, `priority`, `name`, `project`, `added`), **Group** by (`date`, `priority`, `label`, `project`), **Filter by** priority/label, and toggle **Show completed** — persisted per view.
 
-### Projects (List & Kanban Board)
+### Projects, Sub-Projects & Section Actions
 
-- **Automatic Project Discovery**: Every Markdown note containing at least one task (or any note inside your configured `Projects/` folder, even when empty) appears under **Projects** in the sidebar.
-- **Create Projects Inline**: Click `+` next to **Projects** in the sidebar to create a new Markdown project note and choose its initial layout (**List** or **Board**).
-- **Sections via Markdown Headings**: Markdown headings (`## To Do`, `## In Progress`, `## Done`, etc.) inside a project note act as **Sections**.
-- **Per-Project List / Board Toggle**: Switch any project between **List** view and **Kanban Board** view from the header toolbar, or set the default in frontmatter:
+- **Nested Sub-Projects Tree & Favorites**: Folder hierarchies inside `Projects/` (e.g., `Projects/Work/Backend.md`) render as a collapsible project tree in the sidebar, alongside a **Favorites** section and per-project frontmatter metadata (`taskflow-view`, `taskflow-color`, `taskflow-icon`, `taskflow-favorite`, `taskflow-archived`).
+- **Project Actions**: Rename, color/icon customize, favorite, archive/unarchive, duplicate, or trash projects directly from the project header or sidebar menu.
+- **Section Actions (`## Headings`)**: Collapse/expand sections, rename headings, **Add section above/below**, and **drag-reorder whole sections** (moving the `## Heading` along with all its tasks, descriptions, and subtasks).
+- **Per-Project List / Board / Calendar Toggle**: Switch any project between **List**, **Kanban Board**, and **Calendar (Month / Week)** view from the header toolbar, or set the default in frontmatter:
   ```yaml
   ---
   taskflow-view: board
+  taskflow-color: "#dc4c3e"
+  taskflow-icon: "🚀"
+  taskflow-favorite: true
   ---
   ```
-- **Kanban Drag-and-Drop**: Dragging a task card from one Kanban column to another physically moves the Markdown task line **along with its indented subtasks** under the target `## Section` heading in the note. You can also add tasks directly into any column or click **+ Add section** to append a new `## Section` heading.
+- **Kanban Drag-and-Drop**: Dragging a task card from one Kanban column to another physically moves the Markdown task line **along with its indented description & subtasks** under the target `## Section` heading in the note.
 
 ---
 
@@ -208,7 +213,7 @@ See [`docs/TODOIST_PARITY.md`](docs/TODOIST_PARITY.md) for the full technical de
 | --- | --- | --- |
 | Core task experience (Detail modal, indented descriptions, sub-tasks, DnD reorder/move, Undo/Redo, multi-select bulk actions, duplicate, copy link) | ✅ Done (Phase 1) | Persists to plain Markdown + lazy `^tf-` block IDs |
 | Advanced dates, `every!` / Nth-weekday recurrence, deadlines, Quick Add autocomplete, reminders | ✅ Done (Phase 2) | `DatePickerPopover`, `⏱` durations, `🎯` deadlines, `🔔` reminders + snooze, `#`/`@`/`/` autocomplete & highlighting |
-| Custom query filters, sort/group controls, sub-projects, section actions | 🔜 Planned (Phase 3) | — |
+| Custom query filters, sort/group controls, sub-projects, section actions | ✅ Done (Phase 3) | Tokenizer/parser/evaluator (`filterQuery.ts`), List/Board/Calendar layouts, Sort & Group, Upcoming week strip, collapsible sub-projects, project/section actions |
 | `Ctrl/Cmd+K` search, single-key shortcuts, completed history, Karma/goals, templates | 🔜 Planned (Phase 4) | — |
 | Virtualization for 10k+ tasks, conflict-retry hardening, full round-trip fuzz tests | 🔜 Planned (Phase 5) | — |
 | Multi-user assignees, cloud sync, Todoist API sync, email-to-task, mobile home widgets | ⛔ Out of Scope | Deliberately excluded (100% local Markdown) |
@@ -291,6 +296,8 @@ src/
 │   ├── markdownParser.ts         # Vault Markdown parser, descriptions, ^tf- block IDs & mutators
 │   ├── quickAddParser.ts         # Natural-language Quick Add tokenizer + highlight spans
 │   ├── quickAddAutocomplete.ts   # #, @, / autocomplete triggers & highlight segment builder
+│   ├── filterQuery.ts            # Todoist filter query tokenizer, AST parser & evaluator
+│   ├── sortAndGroup.ts           # View sort & group bucketing (date, priority, label, project, added)
 │   └── reminders.ts              # Reminder trigger resolution & snooze calculation
 ├── calendar/
 │   ├── calendarManager.ts        # ICS & Google public India holiday sync manager
@@ -303,7 +310,9 @@ src/
 ├── modals/
 │   ├── QuickAddModal.ts          # Quick Add modal with live parsed preview + details form
 │   ├── TaskDetailModal.ts        # Full task detail editor (description, subtasks, metadata)
-│   └── ParentCompleteModal.ts    # Prompt when completing a parent with open subtasks
+│   ├── ParentCompleteModal.ts    # Prompt when completing a parent with open subtasks
+│   ├── FilterModal.ts            # Custom filter editor with live syntax validation
+│   └── ProjectModal.ts           # Project settings (rename/color/icon/archive/duplicate/delete) & prompts
 ├── settings/
 │   └── TaskflowSettingTab.ts     # Plugin settings tab
 ├── views/
@@ -318,7 +327,10 @@ src/
         ├── BulkActionBar.tsx     # Multi-select bulk actions toolbar
         ├── UndoToast.tsx         # Floating undo toast notification
         ├── DatePickerPopover.tsx # Todoist-style date, time, repeat & overdue reschedule popover
+        ├── ViewOptionsPopover.tsx# Per-view Layout, Sort, Group, Filter & Completed popover
+        ├── TaskCalendarLayout.tsx# Month/Week drag-to-reschedule calendar layout for projects & filters
+        ├── GroupedBoard.tsx      # Dynamic Group-by Kanban board for filters & grouped views
         ├── InlineTaskComposer.tsx# Inline NLP composer with highlighting, autocomplete & details row
-        ├── UpcomingView.tsx      # Overdue + 14-day agenda + Later view
+        ├── UpcomingView.tsx      # Horizontal week strip + Overdue + 14-day agenda + Later view
         └── KanbanBoard.tsx       # Drag-and-drop Kanban columns synced to ## Headings
 ```

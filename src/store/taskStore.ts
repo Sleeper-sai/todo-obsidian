@@ -8,14 +8,18 @@ import {
   duplicateTaskInContent,
   ensureTaskBlockIdInContent,
   extractTaskBlockLines,
+  insertSectionInContent,
   moveTaskToSectionInContent,
   ParsedFileResult,
   parseMarkdownFile,
+  renameSectionInContent,
+  reorderSectionInContent,
   reorderTaskInContent,
   resolveTaskLineNumber,
   serializeTaskLine,
   TaskLocator,
   toggleTaskInContent,
+  updateFrontmatterInContent,
   updateTaskInContent,
 } from "../core/markdownParser";
 import { getTodayStr } from "../core/dateUtils";
@@ -23,8 +27,10 @@ import {
   Priority,
   ProjectDisplayMode,
   ProjectInfo,
+  SavedFilter,
   TaskflowSettings,
   TaskItem,
+  ViewPreferences,
 } from "../types";
 import { FilePatchSnapshot, UndoManager } from "./undoManager";
 
@@ -234,6 +240,10 @@ export class TaskStore {
         parsed.frontmatterDisplayMode ??
         settings.defaultProjectView;
 
+      const folderPath = filePath.includes("/")
+        ? filePath.slice(0, filePath.lastIndexOf("/"))
+        : "";
+
       const info: ProjectInfo = {
         filePath,
         name,
@@ -242,6 +252,11 @@ export class TaskStore {
         totalOpenCount: openCount,
         totalCompletedCount: compCount,
         defaultDisplayMode,
+        color: parsed.frontmatterColor,
+        icon: parsed.frontmatterIcon,
+        favorite: parsed.frontmatterFavorite,
+        archived: parsed.frontmatterArchived,
+        folderPath,
       };
 
       if (isInbox) {
@@ -289,10 +304,13 @@ export class TaskStore {
 
     const parts = normalized.split("/");
     if (parts.length > 1) {
-      const folderPath = parts.slice(0, -1).join("/");
-      const folder = this.app.vault.getAbstractFileByPath(folderPath);
-      if (!(folder instanceof TFolder)) {
-        await this.app.vault.createFolder(folderPath);
+      let acc = "";
+      for (let i = 0; i < parts.length - 1; i++) {
+        acc = acc ? `${acc}/${parts[i]}` : parts[i];
+        const folder = this.app.vault.getAbstractFileByPath(acc);
+        if (!(folder instanceof TFolder)) {
+          await this.app.vault.createFolder(acc);
+        }
       }
     }
     return await this.app.vault.create(normalized, initialContent);
@@ -410,6 +428,7 @@ export class TaskStore {
       deadline: params.deadline ?? null,
       durationMinutes: params.durationMinutes ?? null,
       reminder: params.reminder ?? null,
+      createdDate: getTodayStr(),
       recurrence: params.recurrence ?? null,
       labels: params.labels ?? [],
     });
@@ -842,15 +861,64 @@ export class TaskStore {
     );
   }
 
+  async insertSection(
+    filePath: string,
+    anchorHeadingLine: number | null,
+    sectionName: string,
+    position: "above" | "below"
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    await this.processFileWithSnapshot(file, (content) =>
+      insertSectionInContent(content, anchorHeadingLine, sectionName, position)
+    );
+  }
+
+  async renameSection(
+    filePath: string,
+    headingLine: number,
+    newName: string
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    await this.processFileWithSnapshot(file, (content) =>
+      renameSectionInContent(content, headingLine, newName)
+    );
+  }
+
+  async reorderSection(
+    filePath: string,
+    sourceHeadingLine: number,
+    targetHeadingLine: number,
+    position: "before" | "after"
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    const patch = await this.processFileWithSnapshot(file, (content) =>
+      reorderSectionInContent(
+        content,
+        sourceHeadingLine,
+        targetHeadingLine,
+        position
+      )
+    );
+    if (patch) {
+      this.undoManager.push("Reordered section", [patch]);
+    }
+  }
+
   async createProject(
     name: string,
-    displayMode: ProjectDisplayMode = "list"
+    displayMode: ProjectDisplayMode = "list",
+    parentFolder?: string | null
   ): Promise<ProjectInfo | null> {
     const clean = name.replace(/[\\/:*?"<>|]/g, "-").trim();
     if (!clean) return null;
 
-    const folder = normalizePath(this.getSettings().projectsFolder || "Projects");
-    const filePath = normalizePath(`${folder}/${clean}.md`);
+    const baseFolder = parentFolder
+      ? normalizePath(parentFolder)
+      : normalizePath(this.getSettings().projectsFolder || "Projects");
+    const filePath = normalizePath(`${baseFolder}/${clean}.md`);
 
     const initialContent =
       displayMode === "board"
@@ -865,6 +933,158 @@ export class TaskStore {
     return (
       this.snapshot.projects.find((p) => p.filePath === filePath) ?? null
     );
+  }
+
+  async updateProjectMeta(
+    filePath: string,
+    updates: Partial<{
+      color: string | null;
+      icon: string | null;
+      favorite: boolean;
+      archived: boolean;
+      displayMode: ProjectDisplayMode;
+    }>
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+
+    const fmUpdates: Record<string, string | boolean | null> = {};
+    if (updates.color !== undefined) fmUpdates["taskflow-color"] = updates.color;
+    if (updates.icon !== undefined) fmUpdates["taskflow-icon"] = updates.icon;
+    if (updates.favorite !== undefined) {
+      fmUpdates["taskflow-favorite"] = updates.favorite ? true : null;
+    }
+    if (updates.archived !== undefined) {
+      fmUpdates["taskflow-archived"] = updates.archived ? true : null;
+    }
+    if (updates.displayMode !== undefined) {
+      fmUpdates["taskflow-view"] = updates.displayMode;
+    }
+
+    await this.processFileWithSnapshot(file, (content) =>
+      updateFrontmatterInContent(content, fmUpdates)
+    );
+  }
+
+  async renameProject(
+    filePath: string,
+    newName: string
+  ): Promise<string | null> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    const clean = newName.replace(/[\\/:*?"<>|]/g, "-").trim();
+    if (!(file instanceof TFile) || !clean) return null;
+
+    const dir = file.parent?.path && file.parent.path !== "/"
+      ? file.parent.path
+      : "";
+    const nextPath = normalizePath(dir ? `${dir}/${clean}.md` : `${clean}.md`);
+    if (nextPath === file.path) return file.path;
+
+    await this.app.fileManager.renameFile(file, nextPath);
+
+    // Migrate per-project settings keys if any
+    const settings = this.getSettings();
+    if (settings.projectViewModes[filePath]) {
+      settings.projectViewModes[nextPath] = settings.projectViewModes[filePath];
+      delete settings.projectViewModes[filePath];
+    }
+    const oldViewKey = `project:${filePath}`;
+    const newViewKey = `project:${nextPath}`;
+    if (settings.viewPrefs[oldViewKey]) {
+      settings.viewPrefs[newViewKey] = settings.viewPrefs[oldViewKey];
+      delete settings.viewPrefs[oldViewKey];
+    }
+    await this.saveSettings();
+    return nextPath;
+  }
+
+  async duplicateProject(filePath: string): Promise<ProjectInfo | null> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return null;
+    const raw = await this.app.vault.cachedRead(file);
+    const dir = file.parent?.path && file.parent.path !== "/"
+      ? file.parent.path
+      : "";
+    const baseName = file.basename;
+    let candidate = normalizePath(
+      dir ? `${dir}/${baseName} Copy.md` : `${baseName} Copy.md`
+    );
+    let idx = 2;
+    while (this.app.vault.getAbstractFileByPath(candidate)) {
+      candidate = normalizePath(
+        dir
+          ? `${dir}/${baseName} Copy ${idx}.md`
+          : `${baseName} Copy ${idx}.md`
+      );
+      idx++;
+    }
+    const created = await this.ensureFile(candidate, raw);
+    await this.handleFileCreatedOrModified(created);
+    this.rebuildSnapshot(true);
+    return (
+      this.snapshot.projects.find((p) => p.filePath === created.path) ?? null
+    );
+  }
+
+  async deleteProject(filePath: string): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    await this.app.vault.trash(file, true);
+    this.handleFileDeleted(filePath);
+  }
+
+  getSavedFilters(): SavedFilter[] {
+    return this.getSettings().savedFilters ?? [];
+  }
+
+  async saveCustomFilter(filter: SavedFilter): Promise<void> {
+    const settings = this.getSettings();
+    if (!settings.savedFilters) settings.savedFilters = [];
+    const idx = settings.savedFilters.findIndex((f) => f.id === filter.id);
+    if (idx >= 0) {
+      settings.savedFilters[idx] = filter;
+    } else {
+      settings.savedFilters.push(filter);
+    }
+    await this.saveSettings();
+    this.emit();
+  }
+
+  async deleteCustomFilter(filterId: string): Promise<void> {
+    const settings = this.getSettings();
+    settings.savedFilters = (settings.savedFilters ?? []).filter(
+      (f) => f.id !== filterId
+    );
+    await this.saveSettings();
+    this.emit();
+  }
+
+  async toggleFilterFavorite(filterId: string): Promise<void> {
+    const settings = this.getSettings();
+    const target = (settings.savedFilters ?? []).find((f) => f.id === filterId);
+    if (!target) return;
+    target.favorite = !target.favorite;
+    await this.saveSettings();
+    this.emit();
+  }
+
+  getViewPreferences(viewKey: string): ViewPreferences {
+    const all = this.getSettings().viewPrefs ?? {};
+    return all[viewKey] ?? {};
+  }
+
+  async setViewPreferences(
+    viewKey: string,
+    patch: Partial<ViewPreferences>
+  ): Promise<void> {
+    const settings = this.getSettings();
+    if (!settings.viewPrefs) settings.viewPrefs = {};
+    settings.viewPrefs[viewKey] = {
+      ...(settings.viewPrefs[viewKey] ?? {}),
+      ...patch,
+    };
+    await this.saveSettings();
+    this.emit();
   }
 
   async setProjectDisplayMode(
