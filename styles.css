@@ -1115,6 +1115,10 @@
   border-left-color: #8b5cf6;
 }
 
+.tf-cal-event-card.is-india {
+  border-left-color: #ff9933;
+}
+
 .tf-cal-event-card.is-completed .tf-cal-title {
   text-decoration: line-through;
   color: var(--text-muted);
@@ -1158,6 +1162,11 @@
 .tf-cal-provider-pill.is-local {
   background: rgba(139, 92, 246, 0.14);
   color: #8b5cf6;
+}
+
+.tf-cal-provider-pill.is-india {
+  background: rgba(255, 153, 51, 0.18);
+  color: #d97706;
 }
 
 .tf-cal-time {
@@ -1228,4 +1237,13 @@
 .tf-settings-guide ul {
   margin: 0;
   padding-left: 18px;
+}
+
+.tf-holiday-list {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 6px 12px;
+  background: var(--background-secondary);
 }

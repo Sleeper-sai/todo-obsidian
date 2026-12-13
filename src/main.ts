@@ -186,6 +186,18 @@ export default class TaskflowPlugin extends Plugin {
         sources: Array.isArray(loaded?.calendar?.sources)
           ? loaded.calendar.sources
           : DEFAULT_SETTINGS.calendar.sources,
+        indiaHolidays: {
+          ...DEFAULT_SETTINGS.calendar.indiaHolidays,
+          ...(loaded?.calendar?.indiaHolidays ?? {}),
+          hiddenHolidays: Array.isArray(
+            loaded?.calendar?.indiaHolidays?.hiddenHolidays
+          )
+            ? loaded.calendar.indiaHolidays.hiddenHolidays
+            : DEFAULT_SETTINGS.calendar.indiaHolidays.hiddenHolidays,
+          catalog: Array.isArray(loaded?.calendar?.indiaHolidays?.catalog)
+            ? loaded.calendar.indiaHolidays.catalog
+            : DEFAULT_SETTINGS.calendar.indiaHolidays.catalog,
+        },
         importedUids: {
           ...DEFAULT_SETTINGS.calendar.importedUids,
           ...(loaded?.calendar?.importedUids ?? {}),

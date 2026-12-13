@@ -11,7 +11,13 @@ import {
 import { computeNextDueDate } from "../src/core/recurrence";
 import { parseQuickAdd } from "../src/core/quickAddParser";
 import { parseIcsContent } from "../src/calendar/icsParser";
-import { CalendarSourceConfig } from "../src/types";
+import {
+  buildIndiaHolidayCatalog,
+  classifyGoogleHoliday,
+  filterIndiaHolidayEvents,
+  INDIA_HOLIDAYS_SOURCE,
+} from "../src/calendar/indiaHolidays";
+import { CalendarSourceConfig, IndiaHolidaysSettings } from "../src/types";
 
 describe("Markdown Parser & Mutator", () => {
   it("parses sections, tasks, subtasks, priorities, labels, dates, and recurrence", () => {
@@ -247,5 +253,74 @@ describe("ICS Calendar Parser (VEVENT & VTODO)", () => {
 
     expect(parsed.todos[1].title).toBe("Archive old notes");
     expect(parsed.todos[1].completed).toBe(true);
+  });
+
+  it("catalogs and filters Google India Holidays & Observances", () => {
+    const googleIndiaIcs = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:rep-day",
+      "DTSTART;VALUE=DATE:20270126",
+      "DTEND;VALUE=DATE:20270127",
+      "SUMMARY:Republic Day",
+      "DESCRIPTION:Public holiday",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:pongal",
+      "DTSTART;VALUE=DATE:20270115",
+      "DTEND;VALUE=DATE:20270116",
+      "SUMMARY:Pongal",
+      "DESCRIPTION:Observance\\nTo hide observances\\, go to Google Calendar Settings",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:ugadi",
+      "DTSTART;VALUE=DATE:20270407",
+      "DTEND;VALUE=DATE:20270408",
+      "SUMMARY:Ugadi",
+      "DESCRIPTION:Observance\\nTo hide observances\\, go to Google Calendar Settings",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    expect(classifyGoogleHoliday("Public holiday")).toBe("public");
+    expect(classifyGoogleHoliday("Observance\\n...")).toBe("observance");
+
+    const catalog = buildIndiaHolidayCatalog(googleIndiaIcs);
+    expect(catalog.map((c) => `${c.name}:${c.category}`)).toEqual([
+      "Republic Day:public",
+      "Pongal:observance",
+      "Ugadi:observance",
+    ]);
+
+    const parsed = parseIcsContent(
+      googleIndiaIcs,
+      INDIA_HOLIDAYS_SOURCE,
+      "2027-01-01",
+      "2027-12-31"
+    );
+
+    const onlyPublic: IndiaHolidaysSettings = {
+      enabled: true,
+      showPublicHolidays: true,
+      showObservances: false,
+      hiddenHolidays: [],
+      catalog,
+    };
+    expect(filterIndiaHolidayEvents(parsed.events, onlyPublic).map((e) => e.title)).toEqual([
+      "Republic Day",
+    ]);
+
+    const hideUgadi: IndiaHolidaysSettings = {
+      enabled: true,
+      showPublicHolidays: true,
+      showObservances: true,
+      hiddenHolidays: ["Ugadi"],
+      catalog,
+    };
+    expect(filterIndiaHolidayEvents(parsed.events, hideUgadi).map((e) => e.title)).toEqual([
+      "Republic Day",
+      "Pongal",
+    ]);
   });
 });

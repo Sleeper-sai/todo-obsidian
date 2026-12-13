@@ -263,16 +263,182 @@ export class TaskflowSettingTab extends PluginSettingTab {
           })
       );
 
+      new Setting(containerEl)
+        .setName("Refresh calendars on startup")
+        .setDesc(
+          "Automatically read configured calendar sources when Obsidian opens."
+        )
+        .addToggle((toggle) =>
+          toggle
+            .setValue(this.plugin.settings.calendar.autoSyncOnStartup)
+            .onChange(async (val) => {
+              this.plugin.settings.calendar.autoSyncOnStartup = val;
+              await this.plugin.saveSettings();
+            })
+        );
+
+    // ---------------- India Holidays & Festivals ----------------
+    this.renderIndiaHolidaysSection(containerEl);
+  }
+
+  private renderIndiaHolidaysSection(containerEl: HTMLElement): void {
+    const india = this.plugin.settings.calendar.indiaHolidays;
+
     new Setting(containerEl)
-      .setName("Refresh calendars on startup")
-      .setDesc("Automatically read configured calendar sources when Obsidian opens.")
+      .setName("India Holidays & Festivals (Google Public Calendar)")
+      .setHeading();
+
+    new Setting(containerEl)
+      .setName("Enable India Holidays & Festivals")
+      .setDesc(
+        "Connects to Google Calendar's official public 'Holidays in India' feed with zero authentication."
+      )
       .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.calendar.autoSyncOnStartup)
-          .onChange(async (val) => {
-            this.plugin.settings.calendar.autoSyncOnStartup = val;
-            await this.plugin.saveSettings();
-          })
+        toggle.setValue(india.enabled).onChange(async (val) => {
+          india.enabled = val;
+          await this.plugin.saveSettings();
+          this.plugin.calendar.refreshSourceCount();
+          if (val) {
+            await this.plugin.calendar.syncAll();
+            this.display();
+          } else {
+            this.plugin.calendar.reapplyIndiaFilters();
+            this.display();
+          }
+        })
+      )
+      .addButton((btn) =>
+        btn.setButtonText("Refresh list").onClick(async () => {
+          btn.setDisabled(true);
+          btn.setButtonText("Fetching...");
+          await this.plugin.calendar.syncAll();
+          const snap = this.plugin.calendar.getSnapshot();
+          if (snap.lastError) {
+            new Notice(`India Holidays warning: ${snap.lastError}`);
+          } else {
+            new Notice(
+              `Loaded ${india.catalog.length} Indian holidays & festivals.`
+            );
+          }
+          this.display();
+        })
       );
+
+    if (!india.enabled) return;
+
+    new Setting(containerEl)
+      .setName("Show Public Holidays")
+      .setDesc(
+        "Show national & gazetted holidays (Republic Day, Independence Day, Holi, Diwali, Eid, Good Friday, Christmas, etc.)."
+      )
+      .addToggle((toggle) =>
+        toggle.setValue(india.showPublicHolidays).onChange(async (val) => {
+          india.showPublicHolidays = val;
+          await this.plugin.saveSettings();
+          this.plugin.calendar.reapplyIndiaFilters();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Show Observances & Regional Festivals")
+      .setDesc(
+        "Show cultural observances and regional festivals (Pongal, Ugadi, Raksha Bandhan, Ganesh Chaturthi, Onam, etc.)."
+      )
+      .addToggle((toggle) =>
+        toggle.setValue(india.showObservances).onChange(async (val) => {
+          india.showObservances = val;
+          await this.plugin.saveSettings();
+          this.plugin.calendar.reapplyIndiaFilters();
+        })
+      );
+
+    if (india.catalog.length === 0) {
+      const emptyNote = containerEl.createDiv({ cls: "tf-settings-guide" });
+      emptyNote.createEl("p", {
+        text: "Click 'Refresh list' above to load all Indian holidays and festivals so you can configure each one individually.",
+      });
+      return;
+    }
+
+    let searchTerm = "";
+    const listContainer = containerEl.createDiv({ cls: "tf-holiday-list" });
+
+    const renderCatalogRows = () => {
+      listContainer.empty();
+      const hiddenSet = new Set(
+        india.hiddenHolidays.map((h) => h.toLowerCase())
+      );
+      const filtered = india.catalog.filter(
+        (item) =>
+          !searchTerm.trim() ||
+          item.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
+      );
+
+      if (filtered.length === 0) {
+        const none = listContainer.createDiv({ cls: "tf-settings-guide" });
+        none.setText("No matching holidays found.");
+        return;
+      }
+
+      for (const item of filtered) {
+        const isShown = !hiddenSet.has(item.name.toLowerCase());
+        new Setting(listContainer)
+          .setName(item.name)
+          .setDesc(
+            item.category === "public"
+              ? "Public Holiday"
+              : "Festival / Observance"
+          )
+          .addToggle((toggle) =>
+            toggle.setValue(isShown).onChange(async (val) => {
+              const lower = item.name.toLowerCase();
+              india.hiddenHolidays = india.hiddenHolidays.filter(
+                (h) => h.toLowerCase() !== lower
+              );
+              if (!val) {
+                india.hiddenHolidays.push(item.name);
+              }
+              await this.plugin.saveSettings();
+              this.plugin.calendar.reapplyIndiaFilters();
+            })
+          );
+      }
+    };
+
+    new Setting(containerEl)
+      .setName(`Configure individual holidays (${india.catalog.length})`)
+      .setDesc("Toggle individual holidays or festivals shown vs hidden.")
+      .addText((text) =>
+        text.setPlaceholder("Filter holidays...").onChange((val) => {
+          searchTerm = val;
+          renderCatalogRows();
+        })
+      )
+      .addButton((btn) =>
+        btn.setButtonText("Show all").onClick(async () => {
+          india.hiddenHolidays = [];
+          await this.plugin.saveSettings();
+          this.plugin.calendar.reapplyIndiaFilters();
+          renderCatalogRows();
+        })
+      )
+      .addButton((btn) =>
+        btn.setButtonText("Hide all observances").onClick(async () => {
+          const obsNames = india.catalog
+            .filter((c) => c.category === "observance")
+            .map((c) => c.name);
+          const merged = new Set([
+            ...india.hiddenHolidays,
+            ...obsNames,
+          ]);
+          india.hiddenHolidays = Array.from(merged);
+          await this.plugin.saveSettings();
+          this.plugin.calendar.reapplyIndiaFilters();
+          renderCatalogRows();
+        })
+      );
+
+    containerEl.appendChild(listContainer);
+    renderCatalogRows();
   }
 }

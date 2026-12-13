@@ -55,8 +55,14 @@ A 100% local-first, Todoist-style task manager plugin for Obsidian built directl
 
 ### Calendar (Google, Microsoft & Local)
 
+- **Built-in India Holidays & Festivals (Google Public Calendar)**:
+  - Connects automatically (zero authentication) to Google Calendar's official public `Holidays in India` feed (`Public holidays` + `Festivals / Observances`) across the next 365 days.
+  - Configure under **Settings → TodoFlow → India Holidays & Festivals**:
+    - Master **Enable India Holidays & Festivals** toggle
+    - Category toggles for **Show Public Holidays** and **Show Observances & Regional Festivals**
+    - Searchable **per-holiday Show / Hide** checklist (with **Show all** and **Hide all observances** quick buttons)
 - Pulls calendar **events (`VEVENT`)** and **tasks (`VTODO`)** into **Today**, **Upcoming**, and the dedicated **Calendar** view without requiring Google Cloud or Microsoft Entra ID app registration.
-- Supports three source types under **Settings → TodoFlow**:
+- Supports three custom source types under **Settings → TodoFlow**:
   - **ICS URL**: Google Calendar *Secret address in iCal format* (`.ics`), Microsoft Outlook *Published ICS link*, or a local ICS server (`http://localhost:...`).
   - **Local file or folder (Desktop)**: Local `.ics` file or directory of `.ics` files (e.g. Thunderbird or `vdirsyncer` sync folder).
   - **Vault file or folder**: `.ics` files inside your Obsidian vault (auto-refreshes when modified).

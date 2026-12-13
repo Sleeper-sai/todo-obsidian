@@ -18,6 +18,12 @@ import {
   TaskflowSettings,
 } from "../types";
 import { parseIcsContent } from "./icsParser";
+import {
+  buildIndiaHolidayCatalog,
+  filterIndiaHolidayEvents,
+  GOOGLE_INDIA_HOLIDAYS_ICS_URL,
+  INDIA_HOLIDAYS_SOURCE,
+} from "./indiaHolidays";
 
 export interface CalendarSnapshot {
   events: CalendarEvent[];
@@ -34,7 +40,17 @@ const PROVIDER_COLORS: Record<CalendarProviderLabel, string> = {
   google: "#4285f4",
   microsoft: "#0078d4",
   local: "#8b5cf6",
+  india: "#ff9933",
 };
+
+function normalizeCalendarUrl(rawUrl: string): string {
+  let cleaned = rawUrl.trim().replace(/^webcals?:\/\//i, "https://");
+  // Convert Outlook published HTML link (/calendar.html) -> .ics feed
+  if (/outlook\.(live|office|office365)\.com\/.*\/calendar\.html$/i.test(cleaned)) {
+    cleaned = cleaned.replace(/\.html$/i, ".ics");
+  }
+  return cleaned;
+}
 
 export class CalendarManager {
   private app: App;
@@ -42,6 +58,9 @@ export class CalendarManager {
   private saveSettings: () => Promise<void>;
   private store: TaskStore;
   private listeners = new Set<CalendarListener>();
+
+  private customEvents: CalendarEvent[] = [];
+  private rawIndiaEvents: CalendarEvent[] = [];
 
   private snapshot: CalendarSnapshot = {
     events: [],
@@ -77,11 +96,17 @@ export class CalendarManager {
     return this.snapshot;
   }
 
+  private getActiveSourceCount(): number {
+    const cal = this.getSettings().calendar;
+    const customCount = cal.sources.filter((s) => s.enabled).length;
+    return customCount + (cal.indiaHolidays.enabled ? 1 : 0);
+  }
+
   refreshSourceCount(): void {
-    const count = this.getSettings().calendar.sources.filter(
-      (s) => s.enabled
-    ).length;
-    this.snapshot = { ...this.snapshot, activeSourceCount: count };
+    this.snapshot = {
+      ...this.snapshot,
+      activeSourceCount: this.getActiveSourceCount(),
+    };
     this.emit();
   }
 
@@ -89,6 +114,30 @@ export class CalendarManager {
     for (const l of this.listeners) {
       l(this.snapshot);
     }
+  }
+
+  private rebuildCombinedEvents(): void {
+    const indiaSettings = this.getSettings().calendar.indiaHolidays;
+    const filteredIndia = filterIndiaHolidayEvents(
+      this.rawIndiaEvents,
+      indiaSettings
+    );
+    const combined = [...this.customEvents, ...filteredIndia].sort(
+      (a, b) =>
+        a.startDate.localeCompare(b.startDate) ||
+        (a.startTime ?? "").localeCompare(b.startTime ?? "") ||
+        a.title.localeCompare(b.title)
+    );
+    this.snapshot = {
+      ...this.snapshot,
+      events: combined,
+      activeSourceCount: this.getActiveSourceCount(),
+    };
+    this.emit();
+  }
+
+  reapplyIndiaFilters(): void {
+    this.rebuildCombinedEvents();
   }
 
   async addSource(params: {
@@ -99,7 +148,7 @@ export class CalendarManager {
   }): Promise<CalendarSourceConfig> {
     const cleanLocation =
       params.kind === "url"
-        ? params.location.trim().replace(/^webcals?:\/\//i, "https://")
+        ? normalizeCalendarUrl(params.location)
         : params.kind === "vault_path"
           ? normalizePath(params.location.trim())
           : params.location.trim();
@@ -109,7 +158,9 @@ export class CalendarManager {
         ? "Google Calendar"
         : params.provider === "microsoft"
           ? "Outlook Calendar"
-          : "Local Calendar";
+          : params.provider === "india"
+            ? "Holidays in India"
+            : "Local Calendar";
 
     const source: CalendarSourceConfig = {
       id: `src-${Date.now().toString(36)}`,
@@ -145,6 +196,11 @@ export class CalendarManager {
         method: "GET",
         throw: false,
       });
+      if (resp.status === 401 || resp.status === 403) {
+        throw new Error(
+          `HTTP ${resp.status} (URL requires login — use Google 'Secret address in iCal format' or Outlook 'Publish a calendar' ICS link)`
+        );
+      }
       if (resp.status < 200 || resp.status >= 300) {
         throw new Error(`HTTP ${resp.status}`);
       }
@@ -220,11 +276,13 @@ export class CalendarManager {
   }
 
   async syncAll(): Promise<void> {
-    const enabledSources = this.getSettings().calendar.sources.filter(
-      (s) => s.enabled
-    );
+    const calSettings = this.getSettings().calendar;
+    const enabledSources = calSettings.sources.filter((s) => s.enabled);
+    const indiaEnabled = calSettings.indiaHolidays.enabled;
 
-    if (enabledSources.length === 0) {
+    if (enabledSources.length === 0 && !indiaEnabled) {
+      this.customEvents = [];
+      this.rawIndiaEvents = [];
       this.snapshot = {
         ...this.snapshot,
         events: [],
@@ -243,9 +301,11 @@ export class CalendarManager {
     const today = getTodayStr();
     const rangeStartDate = addDays(today, -7);
     const rangeEndDate = addDays(today, 30);
+    const holidayRangeEndDate = addDays(today, 365);
 
-    const allEvents: CalendarEvent[] = [];
-    const allTodos: CalendarTodo[] = [];
+    const nextCustomEvents: CalendarEvent[] = [];
+    const nextTodos: CalendarTodo[] = [];
+    const nextRawIndiaEvents: CalendarEvent[] = [];
     const errors: string[] = [];
 
     for (const source of enabledSources) {
@@ -258,8 +318,8 @@ export class CalendarManager {
             rangeStartDate,
             rangeEndDate
           );
-          allEvents.push(...parsed.events);
-          allTodos.push(...parsed.todos);
+          nextCustomEvents.push(...parsed.events);
+          nextTodos.push(...parsed.todos);
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -267,14 +327,37 @@ export class CalendarManager {
       }
     }
 
-    allEvents.sort(
-      (a, b) =>
-        a.startDate.localeCompare(b.startDate) ||
-        (a.startTime ?? "").localeCompare(b.startTime ?? "") ||
-        a.title.localeCompare(b.title)
-    );
+    if (indiaEnabled) {
+      try {
+        const resp = await requestUrl({
+          url: GOOGLE_INDIA_HOLIDAYS_ICS_URL,
+          method: "GET",
+          throw: false,
+        });
+        if (resp.status < 200 || resp.status >= 300) {
+          errors.push(`Holidays in India: HTTP ${resp.status}`);
+        } else {
+          const parsed = parseIcsContent(
+            resp.text,
+            INDIA_HOLIDAYS_SOURCE,
+            rangeStartDate,
+            holidayRangeEndDate
+          );
+          nextRawIndiaEvents.push(...parsed.events);
 
-    allTodos.sort((a, b) => {
+          const catalog = buildIndiaHolidayCatalog(resp.text);
+          if (catalog.length > 0) {
+            calSettings.indiaHolidays.catalog = catalog;
+            await this.saveSettings();
+          }
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        errors.push(`Holidays in India: ${msg}`);
+      }
+    }
+
+    nextTodos.sort((a, b) => {
       if (a.completed !== b.completed) return a.completed ? 1 : -1;
       if (a.dueDate && b.dueDate && a.dueDate !== b.dueDate) {
         return a.dueDate.localeCompare(b.dueDate);
@@ -284,16 +367,17 @@ export class CalendarManager {
       return a.priority - b.priority || a.title.localeCompare(b.title);
     });
 
+    this.customEvents = nextCustomEvents;
+    this.rawIndiaEvents = nextRawIndiaEvents;
+
     this.snapshot = {
       ...this.snapshot,
-      events: allEvents,
-      todos: allTodos,
+      todos: nextTodos,
       isSyncing: false,
       lastSyncedAt: Date.now(),
       lastError: errors.length > 0 ? errors.join(" | ") : null,
-      activeSourceCount: enabledSources.length,
     };
-    this.emit();
+    this.rebuildCombinedEvents();
   }
 
   isVaultIcsSource(filePath: string): boolean {
@@ -310,12 +394,18 @@ export class CalendarManager {
     filePath?: string | null
   ): Promise<void> {
     const targetPath = filePath ?? this.getSettings().inboxPath;
+    const tag =
+      event.provider === "local"
+        ? "calendar"
+        : event.provider === "india"
+          ? "holiday"
+          : event.provider;
     await this.store.addTask({
       title: event.title,
       dueDate: event.startDate,
       dueTime: event.startTime,
       priority: 4,
-      labels: [event.provider === "local" ? "calendar" : event.provider],
+      labels: [tag],
       filePath: targetPath,
     });
 

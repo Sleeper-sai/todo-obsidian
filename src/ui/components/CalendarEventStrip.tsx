@@ -21,6 +21,7 @@ const PROVIDER_LABELS = {
   google: "Google",
   microsoft: "Outlook",
   local: "Local",
+  india: "India Holiday",
 } as const;
 
 export const CalendarEventStrip: React.FC<CalendarEventStripProps> = ({
@@ -52,7 +53,11 @@ export const CalendarEventStrip: React.FC<CalendarEventStripProps> = ({
               <div className="tf-cal-event-top">
                 <span className={`tf-cal-provider-pill is-${ev.provider}`}>
                   <Calendar size={11} />
-                  {PROVIDER_LABELS[ev.provider]}
+                  {ev.provider === "india"
+                    ? ev.holidayCategory === "public"
+                      ? "Public Holiday"
+                      : "Festival"
+                    : PROVIDER_LABELS[ev.provider]}
                 </span>
                 {timeText && <span className="tf-cal-time">{timeText}</span>}
                 <span className="tf-cal-title">{ev.title}</span>

@@ -457,7 +457,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           {dates.length === 0 ? (
             <div className="tf-empty-state">
               <Calendar size={32} className="tf-empty-icon" />
-              <p>No calendar events in the current window (-7 to +30 days).</p>
+              <p>No calendar events in the current window.</p>
             </div>
           ) : (
             dates.map((dateStr) => {

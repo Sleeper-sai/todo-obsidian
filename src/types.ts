@@ -13,7 +13,23 @@ export type ViewType =
 export type ProjectDisplayMode = "list" | "board";
 
 export type CalendarSourceKind = "url" | "local_path" | "vault_path";
-export type CalendarProviderLabel = "google" | "microsoft" | "local";
+export type CalendarProviderLabel = "google" | "microsoft" | "local" | "india";
+
+export type HolidayCategory = "public" | "observance";
+
+export interface HolidayCatalogItem {
+  name: string;
+  category: HolidayCategory;
+  sampleDate?: string;
+}
+
+export interface IndiaHolidaysSettings {
+  enabled: boolean;
+  showPublicHolidays: boolean;
+  showObservances: boolean;
+  hiddenHolidays: string[];
+  catalog: HolidayCatalogItem[];
+}
 
 export interface CalendarSourceConfig {
   id: string;
@@ -42,6 +58,7 @@ export interface CalendarEvent {
   description?: string;
   htmlLink?: string;
   color?: string;
+  holidayCategory?: HolidayCategory;
 }
 
 export interface CalendarTodo {
@@ -63,6 +80,7 @@ export interface CalendarTodo {
 
 export interface CalendarSettings {
   sources: CalendarSourceConfig[];
+  indiaHolidays: IndiaHolidaysSettings;
   autoSyncOnStartup: boolean;
   showCalendarTasksInViews: boolean;
   importedUids: Record<string, string>;
@@ -163,6 +181,13 @@ export const DEFAULT_SETTINGS: TaskflowSettings = {
   projectViewModes: {},
   calendar: {
     sources: [],
+    indiaHolidays: {
+      enabled: true,
+      showPublicHolidays: true,
+      showObservances: true,
+      hiddenHolidays: [],
+      catalog: [],
+    },
     autoSyncOnStartup: true,
     showCalendarTasksInViews: true,
     importedUids: {},
