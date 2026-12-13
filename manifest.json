@@ -1,7 +1,7 @@
 {
   "id": "todo-flow",
   "name": "TodoFlow",
-  "version": "1.1.0-beta.2",
+  "version": "1.1.0-beta.3",
   "minAppVersion": "1.7.2",
   "description": "Local-first Todoist-style task manager with Inbox, Today, Upcoming, Projects, Labels, Kanban boards, recurring tasks, and natural-language Quick Add.",
   "author": "Sai Charan",
