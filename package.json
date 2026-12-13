@@ -1,0 +1,35 @@
+{
+  "name": "todoist-obsidian",
+  "version": "1.0.0",
+  "description": "A local-first Todoist-style task manager plugin for Obsidian.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "todoist",
+    "tasks",
+    "kanban"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.1",
+    "builtin-modules": "^4.0.0",
+    "esbuild": "^0.24.2",
+    "obsidian": "^1.7.7",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
