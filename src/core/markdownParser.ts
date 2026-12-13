@@ -642,15 +642,39 @@ export function resolveTaskLineNumber(
 
   const lines = content.split(/\r?\n/);
 
+  // Compute fence mask so lines inside fenced code blocks are never matched
+  const fencedLine = new Uint8Array(lines.length);
+  let inFence = false;
+  let fenceMarker = "";
+  for (let i = 0; i < lines.length; i++) {
+    const fm = FENCE_REGEX.exec(lines[i]);
+    if (fm) {
+      const m = fm[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceMarker = m;
+      } else if (m === fenceMarker) {
+        inFence = false;
+        fenceMarker = "";
+      }
+      fencedLine[i] = 1;
+      continue;
+    }
+    if (inFence) fencedLine[i] = 1;
+  }
+
   if (locator.blockId) {
     const marker = `^${locator.blockId}`;
-    const byId = lines.findIndex((l) => l.includes(marker) && TASK_LINE_REGEX.test(l));
+    const byId = lines.findIndex(
+      (l, idx) => !fencedLine[idx] && l.includes(marker) && TASK_LINE_REGEX.test(l)
+    );
     if (byId !== -1) return byId;
   }
 
   if (
     locator.lineNumber >= 0 &&
     locator.lineNumber < lines.length &&
+    !fencedLine[locator.lineNumber] &&
     lines[locator.lineNumber] === locator.rawLine
   ) {
     return locator.lineNumber;
@@ -660,6 +684,7 @@ export function resolveTaskLineNumber(
   let bestIdx = -1;
   let bestDist = Infinity;
   for (let i = 0; i < lines.length; i++) {
+    if (fencedLine[i]) continue;
     if (lines[i] === locator.rawLine) {
       const dist = Math.abs(i - locator.lineNumber);
       if (dist < bestDist) {
@@ -673,6 +698,7 @@ export function resolveTaskLineNumber(
   // Fallback: match parsed title nearest to locator.lineNumber
   if (locator.title) {
     for (let i = 0; i < lines.length; i++) {
+      if (fencedLine[i]) continue;
       const m = TASK_LINE_REGEX.exec(lines[i]);
       if (m && parseTaskBody(m[4]).title === locator.title) {
         const dist = Math.abs(i - locator.lineNumber);
@@ -684,7 +710,7 @@ export function resolveTaskLineNumber(
     }
   }
 
-  return bestIdx !== -1 ? bestIdx : locator.lineNumber;
+  return bestIdx;
 }
 
 function getDescriptionEndLine(

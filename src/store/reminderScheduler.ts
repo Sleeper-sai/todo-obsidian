@@ -24,14 +24,15 @@ export class ReminderScheduler {
     this.store = store;
   }
 
-  start(): void {
+  start(registerInterval?: (id: number) => number): void {
     if (this.intervalId !== null) return;
     this.unsubscribe = this.store.subscribe(() => {
       this.checkNow();
     });
-    this.intervalId = window.setInterval(() => {
+    const id = window.setInterval(() => {
       this.checkNow();
     }, 30_000);
+    this.intervalId = registerInterval ? registerInterval(id) : id;
     window.setTimeout(() => this.checkNow(), 2_000);
   }
 

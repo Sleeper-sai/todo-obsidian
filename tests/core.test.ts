@@ -1040,3 +1040,153 @@ describe("Phase 4: Fuzzy Search, Productivity/Karma, Templates, Labels & Setting
     expect(literal.labels).toEqual(["reading"]);
   });
 });
+
+describe("Phase 5: Hardening, Round-Trip Identity, Conflict Safety & 10k Performance", () => {
+  it("preserves parse(serialize(task)) identity across all metadata combos, unknown trailing text, CRLF, tabs, nested subtasks & code fences", () => {
+    const complexMd = [
+      "---",
+      "taskflow-view: board",
+      "---",
+      "- [ ] Review contract [[Clients/Acme]] (ref: INV-42) #legal #finance 🔺 ⏱ 1h30m 🔁 every 2 weeks 📅 2026-12-20 ⏰ 14:30 🎯 2026-12-24 🔔 -30m ➕ 2026-12-10 ^tf-c0ffee",
+      "\tCheck indemnity clause",
+      "\t- [ ] Verify SLA [link](https://example.com#section) ⏫ 📅 2026-12-19",
+      "\t\t- [x] Archive old draft ✅ 2026-12-12",
+      "",
+      "```markdown",
+      "- [ ] Ignored backtick fenced task 📅 2026-12-14",
+      "```",
+      "~~~txt",
+      "- [ ] Ignored tilde fenced task 🔺",
+      "~~~",
+    ].join("\r\n");
+
+    const parsed = parseMarkdownFile("CRLF.md", complexMd);
+    expect(parsed.tasks).toHaveLength(3);
+
+    const root = parsed.tasks[0];
+    expect(root.title).toBe("Review contract [[Clients/Acme]] (ref: INV-42)");
+    expect(root.labels).toEqual(["legal", "finance"]);
+    expect(root.priority).toBe(1);
+    expect(root.durationMinutes).toBe(90);
+    expect(root.recurrence).toBe("every 2 weeks");
+    expect(root.dueDate).toBe("2026-12-20");
+    expect(root.dueTime).toBe("14:30");
+    expect(root.deadline).toBe("2026-12-24");
+    expect(root.reminder).toBe("-30m");
+    expect(root.createdDate).toBe("2026-12-10");
+    expect(root.blockId).toBe("tf-c0ffee");
+    expect(root.description).toBe("Check indemnity clause");
+
+    // Round-trip identity: serialize -> parse matches every field
+    for (const t of parsed.tasks) {
+      const serialized = serializeTaskLine({
+        indent: t.indent,
+        bullet: t.bullet,
+        completed: t.completed,
+        title: t.title,
+        priority: t.priority,
+        dueDate: t.dueDate,
+        dueTime: t.dueTime,
+        deadline: t.deadline,
+        durationMinutes: t.durationMinutes,
+        reminder: t.reminder,
+        createdDate: t.createdDate,
+        completedDate: t.completedDate,
+        recurrence: t.recurrence,
+        labels: t.labels,
+        blockId: t.blockId,
+      });
+      const reParsed = parseMarkdownFile("RoundTrip.md", serialized).tasks[0];
+      expect(reParsed.title).toBe(t.title);
+      expect(reParsed.priority).toBe(t.priority);
+      expect(reParsed.dueDate).toBe(t.dueDate);
+      expect(reParsed.dueTime).toBe(t.dueTime);
+      expect(reParsed.deadline).toBe(t.deadline);
+      expect(reParsed.durationMinutes).toBe(t.durationMinutes);
+      expect(reParsed.reminder).toBe(t.reminder);
+      expect(reParsed.createdDate).toBe(t.createdDate);
+      expect(reParsed.completedDate).toBe(t.completedDate);
+      expect(reParsed.recurrence).toBe(t.recurrence);
+      expect(reParsed.labels).toEqual(t.labels);
+      expect(reParsed.blockId).toBe(t.blockId);
+      expect(reParsed.completed).toBe(t.completed);
+    }
+
+    // Mutating inside CRLF preserves \r\n line endings & ignores code fences
+    const toggled = toggleTaskInContent(complexMd, 3, "2026-12-13");
+    expect(toggled.includes("\r\n")).toBe(true);
+    expect(toggled).toContain("- [ ] Ignored backtick fenced task");
+  });
+
+  it("handles conflict-safe resolution without corrupting deleted tasks or fenced blocks", () => {
+    const md = [
+      "- [ ] Real task ^tf-real1",
+      "```",
+      "- [ ] Real task ^tf-real1",
+      "```",
+      "- [ ] Different line",
+    ].join("\n");
+
+    // Fenced block line matches ignored; resolves real task line 0
+    expect(
+      resolveTaskLineNumber(md, {
+        blockId: "tf-real1",
+        lineNumber: 0,
+        rawLine: "- [ ] Real task ^tf-real1",
+        title: "Real task",
+      })
+    ).toBe(0);
+
+    // If task was deleted externally before write, resolveTaskLineNumber returns -1
+    // and updateTaskInContent leaves note uncorrupted
+    const modifiedExternally = "- [ ] Replacement unrelated line\n- [ ] Another line";
+    const missingLine = resolveTaskLineNumber(modifiedExternally, {
+      blockId: "tf-real1",
+      lineNumber: 0,
+      rawLine: "- [ ] Real task ^tf-real1",
+      title: "Real task",
+    });
+    expect(missingLine).toBe(-1);
+
+    const safeResult = updateTaskInContent(
+      modifiedExternally,
+      {
+        blockId: "tf-real1",
+        lineNumber: 0,
+        rawLine: "- [ ] Real task ^tf-real1",
+        title: "Real task",
+      },
+      { title: "Should not overwrite line 0" }
+    );
+    expect(safeResult).toBe(modifiedExternally);
+  });
+
+  it("parses and filters 10,000+ tasks quickly", () => {
+    const lines: string[] = [];
+    for (let i = 0; i < 10_000; i++) {
+      lines.push(
+        `- [ ] Benchmark task ${i} #perf ${i % 4 === 0 ? "🔺" : ""} 📅 2026-12-${String(
+          (i % 28) + 1
+        ).padStart(2, "0")}`
+      );
+    }
+    const bigNote = lines.join("\n");
+
+    const t0 = Date.now();
+    const parsed = parseMarkdownFile("BigVault.md", bigNote);
+    const parseMs = Date.now() - t0;
+
+    expect(parsed.tasks).toHaveLength(10_000);
+    expect(parseMs).toBeLessThan(2000);
+
+    const t1 = Date.now();
+    const urgent = filterTasksByQuery(parsed.tasks, "p1 & due before: 2026-12-15", {
+      todayStr: "2026-12-13",
+      projectsByPath: new Map(),
+      inboxPath: "Inbox.md",
+    });
+    const filterMs = Date.now() - t1;
+    expect(urgent.length).toBeGreaterThan(0);
+    expect(filterMs).toBeLessThan(1000);
+  });
+});

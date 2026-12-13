@@ -69,6 +69,7 @@ export class TaskStore {
   private getSettings: () => TaskflowSettings;
   private saveSettings: () => Promise<void>;
   private fileCache = new Map<string, ParsedFileResult>();
+  private rawContentCache = new Map<string, string>();
   private listeners = new Set<Listener>();
   readonly undoManager = new UndoManager();
 
@@ -111,6 +112,8 @@ export class TaskStore {
       window.clearTimeout(this.rebuildTimer);
       this.rebuildTimer = null;
     }
+    this.fileCache.clear();
+    this.rawContentCache.clear();
     this.undoManager.dispose();
     this.listeners.clear();
   }
@@ -145,38 +148,53 @@ export class TaskStore {
 
   async initialize(): Promise<void> {
     this.fileCache.clear();
+    this.rawContentCache.clear();
     const files = this.app.vault.getMarkdownFiles();
-    await Promise.all(
-      files.map(async (file) => {
-        if (!this.isExcluded(file.path)) {
-          await this.parseAndCacheFile(file);
-        }
-      })
-    );
+    const batchSize = 50;
+    for (let i = 0; i < files.length; i += batchSize) {
+      const slice = files.slice(i, i + batchSize);
+      await Promise.all(
+        slice.map(async (file) => {
+          if (!this.isExcluded(file.path)) {
+            await this.parseAndCacheFile(file);
+          }
+        })
+      );
+    }
     this.rebuildSnapshot(true);
   }
 
-  private async parseAndCacheFile(file: TFile): Promise<void> {
+  private async parseAndCacheFile(file: TFile): Promise<boolean> {
     if (this.isExcluded(file.path)) {
-      this.fileCache.delete(file.path);
-      return;
+      const had = this.fileCache.delete(file.path);
+      this.rawContentCache.delete(file.path);
+      return had;
     }
     try {
       const content = await this.app.vault.cachedRead(file);
+      if (this.rawContentCache.get(file.path) === content) {
+        return false;
+      }
       const parsed = parseMarkdownFile(file.path, content);
+      this.rawContentCache.set(file.path, content);
       this.fileCache.set(file.path, parsed);
+      return true;
     } catch (err) {
       console.error(`TodoFlow: failed to parse ${file.path}`, err);
+      return false;
     }
   }
 
   async handleFileCreatedOrModified(file: TFile): Promise<void> {
     if (file.extension !== "md") return;
-    await this.parseAndCacheFile(file);
-    this.scheduleRebuild();
+    const changed = await this.parseAndCacheFile(file);
+    if (changed) {
+      this.scheduleRebuild();
+    }
   }
 
   handleFileDeleted(path: string): void {
+    this.rawContentCache.delete(path);
     if (this.fileCache.delete(path)) {
       this.scheduleRebuild();
     }
@@ -184,6 +202,7 @@ export class TaskStore {
 
   async handleFileRenamed(file: TFile, oldPath: string): Promise<void> {
     this.fileCache.delete(oldPath);
+    this.rawContentCache.delete(oldPath);
     if (file.extension === "md") {
       await this.parseAndCacheFile(file);
     }
@@ -198,10 +217,11 @@ export class TaskStore {
     if (this.rebuildTimer !== null) {
       window.clearTimeout(this.rebuildTimer);
     }
+    const delay = this.fileCache.size > 400 ? 150 : 50;
     this.rebuildTimer = window.setTimeout(() => {
       this.rebuildTimer = null;
       this.rebuildSnapshot(true);
-    }, 50);
+    }, delay);
   }
 
   private rebuildSnapshot(isLoaded: boolean): void {
@@ -213,6 +233,8 @@ export class TaskStore {
     const projects: ProjectInfo[] = [];
     let inboxProject: ProjectInfo | null = null;
     const labelMap = new Map<string, number>();
+    let overdueCount = 0;
+    let todayCount = 0;
 
     for (const [filePath, parsed] of this.fileCache.entries()) {
       const isInbox = normalizePath(filePath) === inboxPath;
@@ -223,20 +245,27 @@ export class TaskStore {
         continue;
       }
 
-      allTasks.push(...parsed.tasks);
+      let openCount = 0;
+      let compCount = 0;
 
       for (const task of parsed.tasks) {
-        if (!task.completed) {
+        allTasks.push(task);
+        if (task.completed) {
+          compCount++;
+        } else {
+          openCount++;
           for (const label of task.labels) {
             labelMap.set(label, (labelMap.get(label) ?? 0) + 1);
+          }
+          if (task.dueDate !== null) {
+            if (task.dueDate < todayStr) overdueCount++;
+            if (task.dueDate <= todayStr) todayCount++;
           }
         }
       }
 
       const fileName = filePath.split("/").pop()?.replace(/\.md$/i, "") ?? filePath;
       const name = parsed.frontmatterProjectName ?? (isInbox ? "Inbox" : fileName);
-      const openCount = parsed.tasks.filter((t) => !t.completed).length;
-      const compCount = parsed.tasks.filter((t) => t.completed).length;
 
       const defaultDisplayMode: ProjectDisplayMode =
         settings.projectViewModes[filePath] ??
@@ -275,13 +304,6 @@ export class TaskStore {
       .map(([name, openCount]) => ({ name, openCount }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    const openTasks = allTasks.filter((t) => !t.completed);
-    const overdueCount = openTasks.filter(
-      (t) => t.dueDate !== null && t.dueDate < todayStr
-    ).length;
-    const todayCount = openTasks.filter(
-      (t) => t.dueDate !== null && t.dueDate <= todayStr
-    ).length;
     const inboxCount = inboxProject ? inboxProject.totalOpenCount : 0;
 
     this.snapshot = {
@@ -326,11 +348,21 @@ export class TaskStore {
     let before = "";
     let after = "";
     await this.app.vault.process(file, (content) => {
+      // Conflict guard: if file changed externally since last cache read, re-parse fresh state before transforming
+      if (this.rawContentCache.get(file.path) !== content) {
+        const reparsed = parseMarkdownFile(file.path, content);
+        this.rawContentCache.set(file.path, content);
+        this.fileCache.set(file.path, reparsed);
+      }
       before = content;
       after = transform(content);
+      if (after !== before) {
+        this.rawContentCache.set(file.path, after);
+        this.fileCache.set(file.path, parseMarkdownFile(file.path, after));
+      }
       return after;
     });
-    await this.handleFileCreatedOrModified(file);
+    this.scheduleRebuild();
     if (before === after) return null;
     return { filePath: file.path, before, after };
   }

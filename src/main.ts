@@ -150,7 +150,7 @@ export default class TaskflowPlugin extends Plugin {
 
     this.app.workspace.onLayoutReady(() => {
       void this.store.initialize().then(() => {
-        this.reminders.start();
+        this.reminders.start((id) => this.registerInterval(id));
         if (this.settings.calendar.autoSyncOnStartup) {
           void this.calendar.syncAll();
         }

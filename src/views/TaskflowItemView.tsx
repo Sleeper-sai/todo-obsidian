@@ -11,6 +11,7 @@ export class TaskflowItemView extends ItemView {
   private plugin: TaskflowPlugin;
   private root: Root | null = null;
   private initialView: ViewType;
+  private keyDownHandler: ((e: KeyboardEvent) => void) | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -40,6 +41,9 @@ export class TaskflowItemView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
+    this.registerDomEvent(window, "keydown", (e: KeyboardEvent) => {
+      this.keyDownHandler?.(e);
+    });
     this.render();
   }
 
@@ -57,11 +61,15 @@ export class TaskflowItemView extends ItemView {
       React.createElement(TaskflowApp, {
         plugin: this.plugin,
         initialView: this.initialView,
+        registerKeyHandler: (fn: ((e: KeyboardEvent) => void) | null) => {
+          this.keyDownHandler = fn;
+        },
       })
     );
   }
 
   async onClose(): Promise<void> {
+    this.keyDownHandler = null;
     if (this.root) {
       this.root.unmount();
       this.root = null;

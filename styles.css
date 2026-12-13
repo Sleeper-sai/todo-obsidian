@@ -3679,3 +3679,13 @@
     transition: none;
   }
 }
+
+/* Phase 5: Virtualized long task list scroller */
+.tf-virt-scroller {
+  max-height: 68vh;
+  overflow-y: auto;
+}
+
+.tf-virt-spacer {
+  pointer-events: none;
+}

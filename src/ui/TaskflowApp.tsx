@@ -57,6 +57,7 @@ import { TemplatesView } from "./components/TemplatesView";
 import { UndoToast } from "./components/UndoToast";
 import { UpcomingView } from "./components/UpcomingView";
 import { ViewOptionsPopover } from "./components/ViewOptionsPopover";
+import { VirtualizedTaskList } from "./components/VirtualizedTaskList";
 
 function getViewKey(v: ViewType): string {
   switch (v.kind) {
@@ -92,11 +93,13 @@ function getViewKey(v: ViewType): string {
 interface TaskflowAppProps {
   plugin: TaskflowPlugin;
   initialView: ViewType;
+  registerKeyHandler?: (fn: ((e: KeyboardEvent) => void) | null) => void;
 }
 
 export const TaskflowApp: React.FC<TaskflowAppProps> = ({
   plugin,
   initialView,
+  registerKeyHandler,
 }) => {
   const [snapshot, setSnapshot] = useState<TaskStoreSnapshot>(() =>
     plugin.store.getSnapshot()
@@ -331,9 +334,19 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       }
     };
 
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [plugin, selectedIds.size, activeView, focusedTaskId, snapshot.tasks]);
+    if (registerKeyHandler) {
+      registerKeyHandler(onKeyDown);
+      return () => registerKeyHandler(null);
+    }
+    return undefined;
+  }, [
+    plugin,
+    selectedIds.size,
+    activeView,
+    focusedTaskId,
+    snapshot.tasks,
+    registerKeyHandler,
+  ]);
 
   const { taskById, subtaskStatsMap } = useMemo(() => {
     const byId = new Map<string, TaskItem>();
@@ -750,11 +763,12 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
             <p>{options?.emptyMessage ?? "All clear! No matching tasks."}</p>
           </div>
         ) : groupBy === "none" ? (
-          <div className="tf-task-list">
-            {sortedVisible.map((task) =>
+          <VirtualizedTaskList
+            tasks={sortedVisible}
+            renderRow={(task) =>
               renderTaskRow(task, sortedVisible, options?.showProjectBadge ?? true)
-            )}
-          </div>
+            }
+          />
         ) : (
           groups.map((grp) => (
             <section key={grp.key} className="tf-section-group">
@@ -768,15 +782,16 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
                   <span className="tf-section-count">{grp.tasks.length}</span>
                 </h3>
               </div>
-              <div className="tf-task-list">
-                {grp.tasks.map((task) =>
+              <VirtualizedTaskList
+                tasks={grp.tasks}
+                renderRow={(task) =>
                   renderTaskRow(
                     task,
                     grp.tasks,
                     options?.showProjectBadge ?? true
                   )
-                )}
-              </div>
+                }
+              />
             </section>
           ))
         )}

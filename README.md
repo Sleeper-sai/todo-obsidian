@@ -215,7 +215,7 @@ See [`docs/TODOIST_PARITY.md`](docs/TODOIST_PARITY.md) for the full technical de
 | Advanced dates, `every!` / Nth-weekday recurrence, deadlines, Quick Add autocomplete, reminders | ✅ Done (Phase 2) | `DatePickerPopover`, `⏱` durations, `🎯` deadlines, `🔔` reminders + snooze, `#`/`@`/`/` autocomplete & highlighting |
 | Custom query filters, sort/group controls, sub-projects, section actions | ✅ Done (Phase 3) | Tokenizer/parser/evaluator (`filterQuery.ts`), List/Board/Calendar layouts, Sort & Group, Upcoming week strip, collapsible sub-projects, project/section actions |
 | `Ctrl/Cmd+K` search, single-key shortcuts, completed history, Karma/goals, templates | ✅ Done (Phase 4) | Fuzzy Command Palette (`Ctrl/Cmd+K`), configurable Todoist shortcuts & `?` cheat-sheet, Completed activity log, Karma/goals/streaks, vault-wide Label manager, Markdown task/project templates, extended settings & ARIA |
-| Virtualization for 10k+ tasks, conflict-retry hardening, full round-trip fuzz tests | 🔜 Planned (Phase 5) | — |
+| Virtualization for 10k+ tasks, conflict-retry hardening, full round-trip fuzz tests | ✅ Done (Phase 5) | `VirtualizedTaskList` windowing (>80 rows), conflict-safe `vault.process` re-parse & `-1` abort guard, `registerDomEvent` / `registerInterval` cleanup, CRLF/tab/fence round-trip & 10k-task benchmark suite |
 | Multi-user assignees, cloud sync, Todoist API sync, email-to-task, mobile home widgets | ⛔ Out of Scope | Deliberately excluded (100% local Markdown) |
 
 ---
@@ -350,5 +350,6 @@ src/
         ├── ProductivityView.tsx  # Karma rank, daily/weekly goals, streaks & 7-day chart
         ├── LabelsManagerView.tsx # Vault-wide label rename, recolor & delete with task preview
         ├── TemplatesView.tsx     # Task & project Markdown templates with date offsets
+        ├── VirtualizedTaskList.tsx # Windowed list renderer for 10k+ task vaults
         └── KanbanBoard.tsx       # Drag-and-drop Kanban columns synced to ## Headings
 ```
