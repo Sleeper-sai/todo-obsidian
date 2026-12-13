@@ -19,7 +19,7 @@ const DURATION_REGEX = /⏱\s*(\d+\s*h(?:\s*\d+\s*m)?|\d+\s*m)/iu;
 const REMINDER_REGEX = /🔔\s*(-\d+[mh]|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}|\d{2}:\d{2})/iu;
 const COMPLETED_DATE_REGEX = /✅\s*(\d{4}-\d{2}-\d{2})/u;
 const CREATED_DATE_REGEX = /➕\s*(\d{4}-\d{2}-\d{2})/u;
-const RECURRENCE_REGEX = /🔁\s*([^📅✅🎯⏱🔔➕🔺⏫🔼🔽⏬⏰#\n^]+)/u;
+const RECURRENCE_REGEX = /🔁\s*([a-zA-Z0-9 ,!-]+?)(?=\s*(?:📅|✅|🎯|⏱|🔔|➕|🔺|⏫|🔼|🔽|⏬|⏰|🛫|⏳|🆔|⛔|🏁|[\u{1F000}-\u{1FAFF}]|[()[\]{}<>#^\n]|$))/u;
 const BLOCK_ID_REGEX = /\s+\^(tf-[a-zA-Z0-9_-]+)\s*$/;
 const PRIORITY_EMOJI_MAP: Record<string, Priority> = {
   "🔺": 1,
@@ -436,7 +436,7 @@ function formatDescriptionLines(
   return description
     .split(/\r?\n/)
     .map((l) => l.trimEnd())
-    .filter((l, idx, arr) => l.length > 0 || (idx > 0 && idx < arr.length - 1))
+    .filter((l) => l.trim().length > 0)
     .map((l) => `${childIndent}${l}`);
 }
 
@@ -719,16 +719,96 @@ function getDescriptionEndLine(
   baseIndentLevel: number
 ): number {
   let descEnd = taskLine;
+  let innerFence = false;
+  let innerFenceMarker = "";
   for (let j = taskLine + 1; j < lines.length; j++) {
     const nextLine = lines[j];
     if (nextLine.trim() === "") break;
-    if (HEADING_REGEX.test(nextLine) || FENCE_REGEX.test(nextLine)) break;
+
+    const fm = FENCE_REGEX.exec(nextLine);
+    if (fm) {
+      const m = fm[1][0];
+      const leadingWs = /^([ \t]*)/.exec(nextLine)?.[1] ?? "";
+      if (!innerFence && measureIndent(leadingWs) > baseIndentLevel) {
+        innerFence = true;
+        innerFenceMarker = m;
+        descEnd = j;
+        continue;
+      } else if (innerFence && m === innerFenceMarker) {
+        innerFence = false;
+        innerFenceMarker = "";
+        descEnd = j;
+        continue;
+      } else if (!innerFence) {
+        break;
+      }
+    }
+
+    if (innerFence) {
+      descEnd = j;
+      continue;
+    }
+
+    if (HEADING_REGEX.test(nextLine)) break;
     const leadingWs = /^([ \t]*)/.exec(nextLine)?.[1] ?? "";
     if (measureIndent(leadingWs) <= baseIndentLevel) break;
     if (TASK_LINE_REGEX.test(nextLine)) break;
     descEnd = j;
   }
   return descEnd;
+}
+
+/**
+ * Strips up to `targetCols` columns of leading whitespace (space=1, tab=2) without slicing content.
+ */
+export function stripIndentByColumns(line: string, targetCols: number): string {
+  if (targetCols <= 0) return line;
+  let stripped = 0;
+  let idx = 0;
+  while (idx < line.length && stripped < targetCols) {
+    if (line[idx] === "\t") {
+      stripped += 2;
+      idx++;
+    } else if (line[idx] === " ") {
+      stripped += 1;
+      idx++;
+    } else {
+      break;
+    }
+  }
+  return line.slice(idx);
+}
+
+/**
+ * Strips all trailing `^tf-...` block IDs from task lines outside fenced code blocks.
+ */
+export function stripAllBlockIdsInContent(content: string): string {
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/);
+  let changed = false;
+  let inFence = false;
+  let fenceMarker = "";
+  for (let i = 0; i < lines.length; i++) {
+    const fm = FENCE_REGEX.exec(lines[i]);
+    if (fm) {
+      const m = fm[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceMarker = m;
+      } else if (m === fenceMarker) {
+        inFence = false;
+        fenceMarker = "";
+      }
+      continue;
+    }
+    if (inFence || !TASK_LINE_REGEX.test(lines[i])) continue;
+    const stripped = lines[i].replace(BLOCK_ID_REGEX, "");
+    if (stripped !== lines[i]) {
+      lines[i] = stripped;
+      changed = true;
+    }
+  }
+  return changed ? lines.join(newline) : content;
 }
 
 /**
@@ -764,7 +844,11 @@ export function ensureTaskBlockIdInContent(
     priority: parsed.priority,
     dueDate: parsed.dueDate,
     dueTime: parsed.dueTime,
+    deadline: parsed.deadline,
+    durationMinutes: parsed.durationMinutes,
+    reminder: parsed.reminder,
     completedDate: parsed.completedDate,
+    createdDate: parsed.createdDate,
     recurrence: parsed.recurrence,
     labels: parsed.labels,
     blockId,
@@ -1211,7 +1295,11 @@ export function moveTaskToSectionInContent(
 
   const lines = content.split(/\r?\n/);
   const count = task.blockEndLine - task.lineNumber + 1;
-  const blockLines = lines.splice(task.lineNumber, count);
+  const rawBlockLines = lines.splice(task.lineNumber, count);
+  const blockLines =
+    task.indentLevel > 0
+      ? rawBlockLines.map((l) => stripIndentByColumns(l, task.indentLevel))
+      : rawBlockLines;
   const intermediate = lines.join(newline);
 
   return appendTaskToContent(
@@ -1254,7 +1342,7 @@ export function reorderTaskInContent(
 
   // Re-adjust leading indent of source block if moving to a different indent level
   const adjustedBlock = rawBlock.map((l) => {
-    const stripped = l.slice(sourceTask.indent.length);
+    const stripped = stripIndentByColumns(l, sourceTask.indentLevel);
     return `${targetTask.indent}${stripped}`;
   });
 

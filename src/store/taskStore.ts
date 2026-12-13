@@ -19,6 +19,8 @@ import {
   reorderTaskInContent,
   resolveTaskLineNumber,
   serializeTaskLine,
+  stripAllBlockIdsInContent,
+  stripIndentByColumns,
   TaskLocator,
   toggleTaskInContent,
   updateFrontmatterInContent,
@@ -413,9 +415,11 @@ export class TaskStore {
       const file = this.app.vault.getAbstractFileByPath(patch.filePath);
       if (file instanceof TFile) {
         await this.app.vault.process(file, () => patch.before);
-        await this.handleFileCreatedOrModified(file);
+        this.rawContentCache.set(file.path, patch.before);
+        this.fileCache.set(file.path, parseMarkdownFile(file.path, patch.before));
       }
     }
+    this.rebuildSnapshot(true);
     this.undoManager.showToast(`Undid: ${entry.label}`, false);
     return true;
   }
@@ -428,9 +432,11 @@ export class TaskStore {
       const file = this.app.vault.getAbstractFileByPath(patch.filePath);
       if (file instanceof TFile) {
         await this.app.vault.process(file, () => patch.after);
-        await this.handleFileCreatedOrModified(file);
+        this.rawContentCache.set(file.path, patch.after);
+        this.fileCache.set(file.path, parseMarkdownFile(file.path, patch.after));
       }
     }
+    this.rebuildSnapshot(true);
     this.undoManager.showToast(`Redid: ${entry.label}`, false);
     return true;
   }
@@ -645,9 +651,8 @@ export class TaskStore {
     if (!extractedBlock || !patch1) return;
 
     // Normalize base indent to 0 when moving to another file
-    const baseIndentLen = task.indent.length;
     const normalizedBlock = (extractedBlock as string[])
-      .map((l) => l.slice(baseIndentLen))
+      .map((l) => stripIndentByColumns(l, task.indentLevel))
       .join("\n");
 
     const patch2 = await this.processFileWithSnapshot(targetFile, (content) =>
@@ -761,12 +766,26 @@ export class TaskStore {
     }
   }
 
+  private filterOutNestedDescendants(list: TaskItem[]): TaskItem[] {
+    return list.filter(
+      (t) =>
+        !list.some(
+          (other) =>
+            other !== t &&
+            other.filePath === t.filePath &&
+            t.lineNumber > other.lineNumber &&
+            t.lineNumber <= other.blockEndLine
+        )
+    );
+  }
+
   async bulkDelete(tasks: TaskItem[]): Promise<void> {
     const patches: FilePatchSnapshot[] = [];
     for (const [filePath, list] of this.groupTasksByFile(tasks)) {
       const file = this.app.vault.getAbstractFileByPath(filePath);
       if (!(file instanceof TFile)) continue;
-      const locators = [...list]
+      const topLevel = this.filterOutNestedDescendants(list);
+      const locators = [...topLevel]
         .sort((a, b) => b.lineNumber - a.lineNumber)
         .map(toLocator);
       const patch = await this.processFileWithSnapshot(file, (content) => {
@@ -855,7 +874,8 @@ export class TaskStore {
       const sourceFile = this.app.vault.getAbstractFileByPath(filePath);
       if (!(sourceFile instanceof TFile)) continue;
 
-      const sortedDesc = [...list].sort((a, b) => b.lineNumber - a.lineNumber);
+      const topLevel = this.filterOutNestedDescendants(list);
+      const sortedDesc = [...topLevel].sort((a, b) => b.lineNumber - a.lineNumber);
       const extractedForFile: string[] = [];
 
       const patch = await this.processFileWithSnapshot(sourceFile, (content) => {
@@ -864,9 +884,8 @@ export class TaskStore {
           const loc = toLocator(t);
           const block = extractTaskBlockLines(next, loc);
           if (block) {
-            const baseLen = t.indent.length;
             extractedForFile.unshift(
-              block.map((l) => l.slice(baseLen)).join("\n")
+              block.map((l) => stripIndentByColumns(l, t.indentLevel)).join("\n")
             );
             next = deleteTaskInContent(next, loc);
           }
@@ -1044,7 +1063,7 @@ export class TaskStore {
   async duplicateProject(filePath: string): Promise<ProjectInfo | null> {
     const file = this.app.vault.getAbstractFileByPath(filePath);
     if (!(file instanceof TFile)) return null;
-    const raw = await this.app.vault.cachedRead(file);
+    const raw = stripAllBlockIdsInContent(await this.app.vault.cachedRead(file));
     const dir = file.parent?.path && file.parent.path !== "/"
       ? file.parent.path
       : "";
@@ -1293,7 +1312,7 @@ export class TaskStore {
       for (const t of rootTasks) {
         const block = lines
           .slice(t.lineNumber, t.blockEndLine + 1)
-          .map((l) => l.slice(t.indent.length))
+          .map((l) => stripIndentByColumns(l, t.indentLevel))
           .join("\n");
         next = appendTaskToContent(next, block, targetSection);
       }

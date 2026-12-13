@@ -98,27 +98,30 @@ export function parseRecurrenceSpec(ruleRaw: string): ParsedRecurrenceSpec {
     working = "every" + working.slice("every!".length);
   }
 
-  if (/\bwhen done$/.test(working)) {
-    fromCompletion = true;
-    working = working.replace(/\s*when done$/, "").trim();
-  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    if (/\bwhen done$/.test(working)) {
+      fromCompletion = true;
+      working = working.replace(/\s*when done$/, "").trim();
+      changed = true;
+      continue;
+    }
 
-  const untilMatch = /\buntil\s+(\d{4}-\d{2}-\d{2})$/.exec(working);
-  if (untilMatch && parseLocalDate(untilMatch[1])) {
-    untilDate = untilMatch[1];
-    working = working.slice(0, untilMatch.index).trim();
-  }
+    const untilMatch = /\buntil\s+(\d{4}-\d{2}-\d{2})$/.exec(working);
+    if (untilMatch && parseLocalDate(untilMatch[1])) {
+      untilDate = untilMatch[1];
+      working = working.slice(0, untilMatch.index).trim();
+      changed = true;
+      continue;
+    }
 
-  const countMatch = /\bfor\s+(\d+)\s+times?$/.exec(working);
-  if (countMatch) {
-    remainingCount = Math.max(0, parseInt(countMatch[1], 10));
-    working = working.slice(0, countMatch.index).trim();
-  }
-
-  // Re-check trailing "when done" if it appeared before until/for
-  if (/\bwhen done$/.test(working)) {
-    fromCompletion = true;
-    working = working.replace(/\s*when done$/, "").trim();
+    const countMatch = /\bfor\s+(\d+)\s+times?$/.exec(working);
+    if (countMatch) {
+      remainingCount = Math.max(0, parseInt(countMatch[1], 10));
+      working = working.slice(0, countMatch.index).trim();
+      changed = true;
+    }
   }
 
   // Normalize shorthands
