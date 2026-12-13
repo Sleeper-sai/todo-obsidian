@@ -1,4 +1,4 @@
-# Taskflow for Obsidian
+# TodoFlow
 
 A 100% local-first, Todoist-style task manager plugin for Obsidian built directly on top of plain Markdown checkboxes across your vault. Every task, project, section, label, priority, and recurrence rule lives in standard Markdown files—no external server, no proprietary database, and full compatibility with Obsidian Tasks emoji conventions.
 
@@ -27,8 +27,8 @@ A 100% local-first, Todoist-style task manager plugin for Obsidian built directl
 
 ## Core Philosophy
 
-- **Plain Markdown First**: Your vault *is* the database. Checking off, editing, rescheduling, or dragging a task card in Taskflow updates the exact line in your Markdown note in real time.
-- **Vault-Wide Indexing**: Taskflow incrementally watches `create`, `modify`, `delete`, and `rename` events across your vault (ignoring excluded folders and fenced code blocks) so changes made in Markdown notes or in the Taskflow UI stay in sync immediately.
+- **Plain Markdown First**: Your vault *is* the database. Checking off, editing, rescheduling, or dragging a task card in TodoFlow updates the exact line in your Markdown note in real time.
+- **Vault-Wide Indexing**: TodoFlow incrementally watches `create`, `modify`, `delete`, and `rename` events across your vault (ignoring excluded folders and fenced code blocks) so changes made in Markdown notes or in the TodoFlow UI stay in sync immediately.
 - **100% Local & Private**: Zero external APIs or telemetry.
 
 ---
@@ -75,7 +75,7 @@ A 100% local-first, Todoist-style task manager plugin for Obsidian built directl
 
 ## Natural-Language Quick Add
 
-Open Quick Add via the **+ Add task** sidebar button, the Command Palette (`Taskflow for Obsidian: Quick Add Task`), or any inline **+ Add task** composer. As you type, live preview chips confirm how your input is parsed before saving.
+Open Quick Add via the **+ Add task** sidebar button, the Command Palette (`TodoFlow: Quick Add Task`), or any inline **+ Add task** composer. As you type, live preview chips confirm how your input is parsed before saving.
 
 | Category | Supported Syntax Examples | Result |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ In the Quick Add modal, press **`Enter`** to add and close, or **`Shift+Enter`**
 
 ## Markdown Task Format
 
-Taskflow supports both `- [ ]` and `* [ ]` task bullets, indented subtasks, and standard Obsidian Tasks emoji markers (tasks inside fenced code blocks ` ``` ` / `~~~ ` are ignored):
+TodoFlow supports both `- [ ]` and `* [ ]` task bullets, indented subtasks, and standard Obsidian Tasks emoji markers (tasks inside fenced code blocks ` ``` ` / `~~~ ` are ignored):
 
 ```markdown
 - [ ] Prepare release notes #docs 🔺 🔁 every month 📅 2026-12-20 ⏰ 09:30
@@ -140,7 +140,7 @@ Supported recurrence rules (`🔁 <rule>`):
 - `every <weekday>` (e.g., `every monday`, `every fri`)
 - `every <N>th` (e.g., `every 15th`)
 
-When you check off a recurring task, Taskflow:
+When you check off a recurring task, TodoFlow:
 1. Marks the current line `[x]` and appends `✅ YYYY-MM-DD`.
 2. Computes the next due date and inserts the next open `[ ]` occurrence directly above the completed line.
 
@@ -161,7 +161,7 @@ Each task row provides:
 
 ## Settings
 
-Configure under **Settings → Taskflow for Obsidian**:
+Configure under **Settings → TodoFlow**:
 - **Inbox file path**: Default `Inbox.md`.
 - **Projects folder**: Default `Projects`.
 - **Excluded folders**: Comma-separated list of folders skipped during vault scanning (default: `Templates, Archive, .trash`).
@@ -173,12 +173,12 @@ Configure under **Settings → Taskflow for Obsidian**:
 
 ## Commands & Navigation
 
-- **Ribbon Icon**: Click the checkbox icon (*Open Taskflow*) in Obsidian's left ribbon.
+- **Ribbon Icon**: Click the checkbox icon (*Open TodoFlow*) in Obsidian's left ribbon.
 - **Command Palette (`Ctrl+P` / `Cmd+P`)**:
-  - `Taskflow for Obsidian: Open Today view`
-  - `Taskflow for Obsidian: Open Inbox view`
-  - `Taskflow for Obsidian: Open Upcoming view`
-  - `Taskflow for Obsidian: Quick Add Task`
+  - `TodoFlow: Open Today view`
+  - `TodoFlow: Open Inbox view`
+  - `TodoFlow: Open Upcoming view`
+  - `TodoFlow: Quick Add Task`
 
 ---
 
@@ -192,19 +192,19 @@ Configure under **Settings → Taskflow for Obsidian**:
    ```text
    https://github.com/Sleeper-sai/todo-obsidian
    ```
-4. Click **Add Plugin**, then enable **Taskflow for Obsidian** under **Settings → Community plugins**.
+4. Click **Add Plugin**, then enable **TodoFlow** under **Settings → Community plugins**.
 
 ### Option 2: Direct Clone or Manual Copy
 
 Because `main.js`, `manifest.json`, and `styles.css` are included in the repository and in each GitHub Release:
 
 ```bash
-git clone https://github.com/Sleeper-sai/todo-obsidian.git <YourVault>/.obsidian/plugins/todo-obsidian
+git clone https://github.com/Sleeper-sai/todo-obsidian.git <YourVault>/.obsidian/plugins/todo-flow
 ```
 
-Or download `main.js`, `manifest.json`, and `styles.css` from the latest [GitHub Release](https://github.com/Sleeper-sai/todo-obsidian/releases) into `<YourVault>/.obsidian/plugins/todo-obsidian/`.
+Or download `main.js`, `manifest.json`, and `styles.css` from the latest [GitHub Release](https://github.com/Sleeper-sai/todo-obsidian/releases) into `<YourVault>/.obsidian/plugins/todo-flow/`.
 
-Then in Obsidian: **Settings → Community plugins → Turn on community plugins → Enable "Taskflow for Obsidian"**.
+Then in Obsidian: **Settings → Community plugins → Turn on community plugins → Enable "TodoFlow"**.
 
 ---
 

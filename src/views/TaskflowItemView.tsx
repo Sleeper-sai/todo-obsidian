@@ -27,7 +27,7 @@ export class TaskflowItemView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Taskflow";
+    return "TodoFlow";
   }
 
   getIcon(): string {

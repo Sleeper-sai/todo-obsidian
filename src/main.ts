@@ -23,7 +23,7 @@ export default class TaskflowPlugin extends Plugin {
       (leaf: WorkspaceLeaf) => new TaskflowItemView(leaf, this)
     );
 
-    this.addRibbonIcon("check-square", "Open Taskflow", () => {
+    this.addRibbonIcon("check-square", "Open TodoFlow", () => {
       void this.activateView({ kind: "today" });
     });
 

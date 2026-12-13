@@ -1,9 +1,10 @@
 {
-  "id": "todo-obsidian",
-  "name": "Taskflow for Obsidian",
+  "id": "todo-flow",
+  "name": "TodoFlow",
   "version": "1.0.0",
   "minAppVersion": "1.5.0",
-  "description": "A local-first Todoist-style task manager inside Obsidian with Inbox, Today, Upcoming, Projects, Labels, Kanban boards, recurring tasks, and natural-language Quick Add.",
+  "description": "Local-first Todoist-style task manager with Inbox, Today, Upcoming, Projects, Labels, Kanban boards, recurring tasks, and natural-language Quick Add.",
   "author": "Sai Charan",
+  "authorUrl": "https://github.com/Sleeper-sai",
   "isDesktopOnly": false
 }
