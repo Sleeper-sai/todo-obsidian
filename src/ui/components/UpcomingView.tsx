@@ -46,6 +46,7 @@ interface UpcomingViewProps {
   }) => Promise<void>;
   onSelectLabel: (label: string) => void;
   onSelectProject: (filePath: string) => void;
+  renderTaskRow?: (task: TaskItem, list: TaskItem[]) => React.ReactNode;
 }
 
 export const UpcomingView: React.FC<UpcomingViewProps> = ({
@@ -65,6 +66,7 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
   onAddTask,
   onSelectLabel,
   onSelectProject,
+  renderTaskRow,
 }) => {
   const today = getTodayStr();
   const openTasks = tasks.filter((t) => !t.completed && t.dueDate !== null);
@@ -120,22 +122,26 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
               Reschedule to Today
             </button>
           </div>
-          <div className="tf-task-list">
-            {overdue.map((task) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                projectName={projectNameMap.get(task.filePath)}
-                confirmBeforeDelete={confirmBeforeDelete}
-                onToggle={onToggle}
-                onUpdate={onUpdate}
-                onDelete={onDelete}
-                onOpenNote={onOpenNote}
-                onSelectLabel={onSelectLabel}
-                onSelectProject={onSelectProject}
-              />
-            ))}
-          </div>
+              <div className="tf-task-list">
+                {overdue.map((task) =>
+                  renderTaskRow ? (
+                    renderTaskRow(task, overdue)
+                  ) : (
+                    <TaskRow
+                      key={task.id}
+                      task={task}
+                      projectName={projectNameMap.get(task.filePath)}
+                      confirmBeforeDelete={confirmBeforeDelete}
+                      onToggle={onToggle}
+                      onUpdate={onUpdate}
+                      onDelete={onDelete}
+                      onOpenNote={onOpenNote}
+                      onSelectLabel={onSelectLabel}
+                      onSelectProject={onSelectProject}
+                    />
+                  )
+                )}
+              </div>
         </section>
       )}
 
@@ -168,20 +174,24 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
               onImportTodoAsTask={onImportTodoAsTask}
             />
             <div className="tf-task-list">
-              {dayTasks.map((task) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  projectName={projectNameMap.get(task.filePath)}
-                  confirmBeforeDelete={confirmBeforeDelete}
-                  onToggle={onToggle}
-                  onUpdate={onUpdate}
-                  onDelete={onDelete}
-                  onOpenNote={onOpenNote}
-                  onSelectLabel={onSelectLabel}
-                  onSelectProject={onSelectProject}
-                />
-              ))}
+              {dayTasks.map((task) =>
+                renderTaskRow ? (
+                  renderTaskRow(task, dayTasks)
+                ) : (
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    projectName={projectNameMap.get(task.filePath)}
+                    confirmBeforeDelete={confirmBeforeDelete}
+                    onToggle={onToggle}
+                    onUpdate={onUpdate}
+                    onDelete={onDelete}
+                    onOpenNote={onOpenNote}
+                    onSelectLabel={onSelectLabel}
+                    onSelectProject={onSelectProject}
+                  />
+                )
+              )}
             </div>
             <InlineTaskComposer
               projects={projects}
@@ -201,20 +211,24 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
             </h3>
           </div>
           <div className="tf-task-list">
-            {laterTasks.map((task) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                projectName={projectNameMap.get(task.filePath)}
-                confirmBeforeDelete={confirmBeforeDelete}
-                onToggle={onToggle}
-                onUpdate={onUpdate}
-                onDelete={onDelete}
-                onOpenNote={onOpenNote}
-                onSelectLabel={onSelectLabel}
-                onSelectProject={onSelectProject}
-              />
-            ))}
+            {laterTasks.map((task) =>
+              renderTaskRow ? (
+                renderTaskRow(task, laterTasks)
+              ) : (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  projectName={projectNameMap.get(task.filePath)}
+                  confirmBeforeDelete={confirmBeforeDelete}
+                  onToggle={onToggle}
+                  onUpdate={onUpdate}
+                  onDelete={onDelete}
+                  onOpenNote={onOpenNote}
+                  onSelectLabel={onSelectLabel}
+                  onSelectProject={onSelectProject}
+                />
+              )
+            )}
           </div>
         </section>
       )}

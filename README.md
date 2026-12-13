@@ -18,6 +18,7 @@ A 100% local-first, Todoist-style task manager plugin for Obsidian built directl
 - [Markdown Task Format](#markdown-task-format)
 - [Recurring Tasks](#recurring-tasks)
 - [Task Actions & Editing](#task-actions--editing)
+- [Todoist Parity Checklist](#todoist-parity-checklist)
 - [Settings](#settings)
 - [Commands & Navigation](#commands--navigation)
 - [Installation](#installation)
@@ -126,10 +127,11 @@ In the Quick Add modal, press **`Enter`** to add and close, or **`Shift+Enter`**
 
 ## Markdown Task Format
 
-TodoFlow supports both `- [ ]` and `* [ ]` task bullets, indented subtasks, and standard Obsidian Tasks emoji markers (tasks inside fenced code blocks ` ``` ` / `~~~ ` are ignored):
+TodoFlow supports both `- [ ]` and `* [ ]` task bullets, indented descriptions & subtasks, lazy `^tf-` block IDs, and standard Obsidian Tasks emoji markers (tasks inside fenced code blocks ` ``` ` / `~~~ ` are ignored):
 
 ```markdown
-- [ ] Prepare release notes #docs 🔺 🔁 every month 📅 2026-12-20 ⏰ 09:30
+- [ ] Prepare release notes #docs 🔺 🔁 every month 📅 2026-12-20 ⏰ 09:30 ^tf-a1b2c3
+  Include Phase 1 highlights and breaking-change notes.
   - [ ] Collect changelog entries ⏫
 - [x] Publish v1.0.0 ✅ 2026-12-13
 ```
@@ -145,6 +147,8 @@ TodoFlow supports both `- [ ]` and `* [ ]` task bullets, indented subtasks, and 
 | **Recurrence** | `🔁 <rule>` | Rollover rule on completion |
 | **Completion Date** | `✅ YYYY-MM-DD` | Added automatically on check-off |
 | **Labels** | `#tag` | Multi-tag support (`#work`, `#ops`) |
+| **Description** | Indented non-task lines directly under task | Preserved on edit, move, duplicate & recurrence |
+| **Block ID** | `^tf-xxxxxx` | Added lazily on undo, links, etc. for stable identity |
 
 ---
 
@@ -171,13 +175,29 @@ When you check off a recurring task, TodoFlow:
 ## Task Actions & Editing
 
 Each task row provides:
+- **Task Detail Modal**: Click any task title (or Kanban card) to edit title, multiline indented description, due date & time, priority, project/section placement, labels, recurrence, subtasks, or jump to the note.
+- **Sub-tasks**: Add sub-tasks inline (`+ Subtask`), collapse/expand child lists with progress counts (`2/5`), indent/outdent from the menu, and choose whether to complete open child tasks when completing a parent.
+- **Drag-and-Drop Reorder & Move**: Drag tasks within a list (`before` / `after` insertion indicator), across `## Section` groups, or onto **Inbox** / any **Project** in the sidebar (moves the task along with its description and subtasks).
+- **Undo / Redo**: In-view toast (*"Task completed. Undo"*) plus `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` and Command Palette commands for complete, delete, move, reschedule, and bulk actions.
+- **Multi-Select & Bulk Actions**: Click selection boxes (`Shift+Click` for range select) to complete, reschedule, change priority, add a label, move to a project, or delete in bulk.
+- **More Menu (`...`)**: Duplicate task, copy `[[note#^tf-id]]` wikilink, copy `obsidian://` URI, move to project, indent/outdent, inline edit, and open in note.
 - **Priority Checkbox**: Click to complete/reopen (with automatic recurrence rollover).
-- **Inline Edit**: Double-click a task or click the edit icon to edit title, due date, priority, recurrence rule, and labels in-place.
-- **Hover Quick Actions**:
-  - **Today** / **Tmrw**: Reschedule in one click.
-  - **Priority Flag**: Cycle through `P1` → `P2` → `P3` → `P4`.
-  - **Open in Note**: Opens the underlying Markdown file and scrolls the editor directly to the task's line.
-  - **Delete**: Removes the task block (and its indented subtasks) from the Markdown file, with two-click confirmation when enabled.
+- **Delete**: Removes the task block (and its indented description & subtasks) from the Markdown file, with two-click confirmation when enabled.
+
+---
+
+## Todoist Parity Checklist
+
+See [`docs/TODOIST_PARITY.md`](docs/TODOIST_PARITY.md) for the full technical design.
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Core task experience (Detail modal, indented descriptions, sub-tasks, DnD reorder/move, Undo/Redo, multi-select bulk actions, duplicate, copy link) | ✅ Done (Phase 1) | Persists to plain Markdown + lazy `^tf-` block IDs |
+| Advanced dates, `every!` / Nth-weekday recurrence, deadlines, Quick Add autocomplete, reminders | 🔜 Planned (Phase 2) | — |
+| Custom query filters, sort/group controls, sub-projects, section actions | 🔜 Planned (Phase 3) | — |
+| `Ctrl/Cmd+K` search, single-key shortcuts, completed history, Karma/goals, templates | 🔜 Planned (Phase 4) | — |
+| Virtualization for 10k+ tasks, conflict-retry hardening, full round-trip fuzz tests | 🔜 Planned (Phase 5) | — |
+| Multi-user assignees, cloud sync, Todoist API sync, email-to-task, mobile home widgets | ⛔ Out of Scope | Deliberately excluded (100% local Markdown) |
 
 ---
 
@@ -200,7 +220,11 @@ Configure under **Settings → TodoFlow**:
   - `TodoFlow: Open Today view`
   - `TodoFlow: Open Inbox view`
   - `TodoFlow: Open Upcoming view`
+  - `TodoFlow: Open Calendar view`
   - `TodoFlow: Quick Add Task`
+  - `TodoFlow: Refresh Google, Outlook & Local Calendars`
+  - `TodoFlow: Undo last task action`
+  - `TodoFlow: Redo last task action`
 
 ---
 
@@ -250,22 +274,33 @@ src/
 ├── core/
 │   ├── dateUtils.ts              # Timezone-safe YYYY-MM-DD local calendar math
 │   ├── recurrence.ts             # Recurrence rule parser & next-occurrence calculator
-│   ├── markdownParser.ts         # Vault Markdown parser, serializer, and in-place mutators
+│   ├── markdownParser.ts         # Vault Markdown parser, descriptions, ^tf- block IDs & mutators
 │   └── quickAddParser.ts         # Natural-language Quick Add tokenizer
+├── calendar/
+│   ├── calendarManager.ts        # ICS & Google public India holiday sync manager
+│   ├── icsParser.ts              # RFC 5545 VEVENT/VTODO parser with RRULE expansion
+│   └── indiaHolidays.ts          # Google public India holiday catalog & visibility filters
 ├── store/
-│   └── taskStore.ts              # Incremental vault task/project index & mutation API
+│   ├── taskStore.ts              # Incremental vault task/project index, undo & mutation API
+│   └── undoManager.ts            # Snapshot-based undo/redo stack & toast notifications
 ├── modals/
-│   └── QuickAddModal.ts          # Quick Add modal with live parsed preview badges
+│   ├── QuickAddModal.ts          # Quick Add modal with live parsed preview + details form
+│   ├── TaskDetailModal.ts        # Full task detail editor (description, subtasks, metadata)
+│   └── ParentCompleteModal.ts    # Prompt when completing a parent with open subtasks
 ├── settings/
 │   └── TaskflowSettingTab.ts     # Plugin settings tab
 ├── views/
 │   └── TaskflowItemView.tsx      # Obsidian ItemView mounting the React root
 └── ui/
-    ├── TaskflowApp.tsx           # Main workspace shell, routing, filters, and view logic
+    ├── TaskflowApp.tsx           # Main workspace shell, DnD, multi-select, undo, view logic
     └── components/
-        ├── Sidebar.tsx           # Navigation, search, inline project creator, labels
-        ├── TaskRow.tsx           # Task row, inline editor, hover actions
-        ├── InlineTaskComposer.tsx# Inline NLP composer with date/priority/project controls
+        ├── Sidebar.tsx           # Navigation, search, mini-calendar, drop-to-project sidebar
+        ├── MiniCalendar.tsx      # Collapsible monthly mini-calendar with date filter
+        ├── CalendarEventStrip.tsx# Calendar event/VTODO banner & one-click task import
+        ├── TaskRow.tsx           # Task row, subtasks, drag handle, overflow menu, selection
+        ├── BulkActionBar.tsx     # Multi-select bulk actions toolbar
+        ├── UndoToast.tsx         # Floating undo toast notification
+        ├── InlineTaskComposer.tsx# Inline NLP composer with expandable details row
         ├── UpcomingView.tsx      # Overdue + 14-day agenda + Later view
         └── KanbanBoard.tsx       # Drag-and-drop Kanban columns synced to ## Headings
 ```

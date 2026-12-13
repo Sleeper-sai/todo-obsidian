@@ -87,8 +87,10 @@ export interface CalendarSettings {
 }
 
 export interface TaskItem {
-  /** Stable identifier derived from filePath + lineNumber (for React keys / selection) */
+  /** Stable identifier: `^tf-xxxxxx` blockId if present, else `${filePath}:${lineNumber}` */
   id: string;
+  /** Optional Obsidian block ID without leading `^` (e.g. `tf-a1b2c3`), added lazily when needed */
+  blockId: string | null;
   /** Vault-relative file path */
   filePath: string;
   /** 0-based line index in the file */
@@ -101,11 +103,13 @@ export interface TaskItem {
   indent: string;
   /** Indentation depth in spaces (tabs normalized to 2 spaces) */
   indentLevel: number;
-  /** Clean task description without metadata emojis/tags or with tags kept cleanly */
+  /** Clean task description title */
   title: string;
+  /** Indented non-task description lines directly below the task (newline-joined), or empty string */
+  description: string;
   /** Checkbox state */
   completed: boolean;
-  /** Status character inside [ ], e.g. ' ', 'x', 'X' */
+  /** Status character inside [ ], e.g. ' ', 'x', 'X', '-' */
   statusChar: string;
   /** Priority 1 (highest) to 4 (default) */
   priority: Priority;
@@ -125,7 +129,7 @@ export interface TaskItem {
   sectionLine: number | null;
   /** Parent task id if indented under another task */
   parentId: string | null;
-  /** Line range of this task + any nested subtasks/notes if moved together */
+  /** Line range of this task + its description + any nested subtasks */
   blockEndLine: number;
 }
 

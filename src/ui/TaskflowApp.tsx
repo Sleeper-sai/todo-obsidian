@@ -16,7 +16,9 @@ import {
 import type TaskflowPlugin from "../main";
 import { CalendarSnapshot } from "../calendar/calendarManager";
 import { formatHumanDate, getTodayStr } from "../core/dateUtils";
+import { ParentCompleteModal } from "../modals/ParentCompleteModal";
 import { TaskStoreSnapshot } from "../store/taskStore";
+import { ToastState } from "../store/undoManager";
 import {
   CalendarEvent,
   CalendarTodo,
@@ -24,11 +26,13 @@ import {
   TaskItem,
   ViewType,
 } from "../types";
+import { BulkActionBar } from "./components/BulkActionBar";
 import { CalendarEventStrip } from "./components/CalendarEventStrip";
 import { InlineTaskComposer } from "./components/InlineTaskComposer";
 import { KanbanBoard } from "./components/KanbanBoard";
 import { Sidebar } from "./components/Sidebar";
 import { TaskRow } from "./components/TaskRow";
+import { UndoToast } from "./components/UndoToast";
 import { UpcomingView } from "./components/UpcomingView";
 
 interface TaskflowAppProps {
@@ -54,9 +58,19 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     plugin.settings.showCompletedInViews
   );
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+  const [draggingTask, setDraggingTask] = useState<TaskItem | null>(null);
+  const [dragOverSection, setDragOverSection] = useState<string | null>(null);
 
   useEffect(() => {
     return plugin.store.subscribe(setSnapshot);
+  }, [plugin]);
+
+  useEffect(() => {
+    return plugin.store.undoManager.subscribe(setToast);
   }, [plugin]);
 
   useEffect(() => {
@@ -66,6 +80,83 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
   useEffect(() => {
     setActiveView(initialView);
   }, [initialView]);
+
+  // Prune stale selection IDs if tasks were removed/completed out of view
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const validIds = new Set(snapshot.tasks.map((t) => t.id));
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [snapshot.tasks]);
+
+  // Undo / Redo keyboard shortcuts inside Taskflow view
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "Escape" && selectedIds.size > 0) {
+        setSelectedIds(new Set());
+        return;
+      }
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === "z" && !e.shiftKey) {
+        e.preventDefault();
+        void plugin.store.undo();
+      } else if ((key === "z" && e.shiftKey) || key === "y") {
+        e.preventDefault();
+        void plugin.store.redo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [plugin, selectedIds.size]);
+
+  const { taskById, subtaskStatsMap } = useMemo(() => {
+    const byId = new Map<string, TaskItem>();
+    const stats = new Map<string, { total: number; done: number }>();
+    for (const t of snapshot.tasks) {
+      byId.set(t.id, t);
+    }
+    for (const t of snapshot.tasks) {
+      if (!t.parentId) continue;
+      const entry = stats.get(t.parentId) ?? { total: 0, done: 0 };
+      entry.total += 1;
+      if (t.completed) entry.done += 1;
+      stats.set(t.parentId, entry);
+    }
+    return { taskById: byId, subtaskStatsMap: stats };
+  }, [snapshot.tasks]);
+
+  const isHiddenByCollapse = (task: TaskItem): boolean => {
+    let currParentId = task.parentId;
+    let depth = 0;
+    while (currParentId && depth < 10) {
+      if (collapsedIds.has(currParentId)) return true;
+      currParentId = taskById.get(currParentId)?.parentId ?? null;
+      depth++;
+    }
+    return false;
+  };
 
   const projectNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -115,19 +206,157 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     });
   };
 
-  const handleToggle = (task: TaskItem) => plugin.store.toggleTask(task);
+  const handleToggle = async (task: TaskItem): Promise<void> => {
+    if (!task.completed) {
+      const openChildren = plugin.store
+        .getDescendantTasks(task)
+        .filter((c) => !c.completed);
+      if (openChildren.length > 0) {
+        new ParentCompleteModal(
+          plugin.app,
+          task,
+          openChildren.length,
+          (choice) => {
+            if (choice === "cancel") return;
+            void plugin.store.toggleTask(task, {
+              completeChildren: choice === "all",
+            });
+          }
+        ).open();
+        return;
+      }
+    }
+    await plugin.store.toggleTask(task);
+  };
+
   const handleUpdate = (
     task: TaskItem,
     updates: Partial<{
       title: string;
+      description: string;
       priority: Priority;
       dueDate: string | null;
+      dueTime: string | null;
       recurrence: string | null;
       labels: string[];
     }>
   ) => plugin.store.updateTask(task, updates);
   const handleDelete = (task: TaskItem) => plugin.store.deleteTask(task);
   const handleOpenNote = (task: TaskItem) => plugin.store.openTaskInNote(task);
+  const handleOpenDetail = (task: TaskItem) => plugin.openTaskDetail(task);
+  const handleDuplicate = (task: TaskItem) => plugin.store.duplicateTask(task);
+  const handleAddSubtask = (parentTask: TaskItem, title: string) =>
+    plugin.store.addSubtask(parentTask, title);
+  const handleChangeIndent = (
+    task: TaskItem,
+    direction: "indent" | "outdent"
+  ) => plugin.store.changeTaskIndent(task, direction);
+  const handleMoveToProject = (task: TaskItem, targetFilePath: string) =>
+    plugin.store.moveTaskToFile(task, targetFilePath);
+  const handleCopyLink = (task: TaskItem, format: "wikilink" | "uri" = "wikilink") =>
+    plugin.store.copyTaskLink(task, format);
+
+  const handleToggleCollapse = (taskId: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(taskId)) next.delete(taskId);
+      else next.add(taskId);
+      return next;
+    });
+  };
+
+  const handleToggleSelect = (
+    task: TaskItem,
+    shiftKey: boolean,
+    visibleList: TaskItem[]
+  ) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (shiftKey && lastSelectedId) {
+        const idxA = visibleList.findIndex((t) => t.id === lastSelectedId);
+        const idxB = visibleList.findIndex((t) => t.id === task.id);
+        if (idxA !== -1 && idxB !== -1) {
+          const [start, end] = idxA < idxB ? [idxA, idxB] : [idxB, idxA];
+          for (let i = start; i <= end; i++) {
+            next.add(visibleList[i].id);
+          }
+          return next;
+        }
+      }
+      if (next.has(task.id)) next.delete(task.id);
+      else next.add(task.id);
+      return next;
+    });
+    setLastSelectedId(task.id);
+  };
+
+  const handleDropOnTask = async (
+    targetTask: TaskItem,
+    position: "before" | "after"
+  ) => {
+    const src = draggingTask;
+    setDraggingTask(null);
+    if (!src || src.id === targetTask.id) return;
+    if (src.filePath === targetTask.filePath) {
+      await plugin.store.reorderTask(src, targetTask, position);
+    } else {
+      await plugin.store.moveTaskToFile(
+        src,
+        targetTask.filePath,
+        targetTask.section
+      );
+    }
+  };
+
+  const handleDropToFile = async (targetFilePath: string) => {
+    const src = draggingTask;
+    setDraggingTask(null);
+    if (!src || src.filePath === targetFilePath) return;
+    await plugin.store.moveTaskToFile(src, targetFilePath);
+  };
+
+  const renderTaskRow = (
+    task: TaskItem,
+    visibleList: TaskItem[],
+    showProjectBadge = true
+  ) => (
+    <TaskRow
+      key={task.id}
+      task={task}
+      projectName={projectNameMap.get(task.filePath)}
+      showProjectBadge={showProjectBadge}
+      confirmBeforeDelete={plugin.settings.confirmBeforeDelete}
+      projects={snapshot.projects}
+      inboxFile={plugin.settings.inboxPath}
+      selected={selectedIds.has(task.id)}
+      selectionMode={selectedIds.size > 0}
+      subtaskCount={subtaskStatsMap.get(task.id)}
+      isCollapsed={collapsedIds.has(task.id)}
+      isDragging={draggingTask?.id === task.id}
+      onToggleCollapse={handleToggleCollapse}
+      onToggleSelect={(t, shift) => handleToggleSelect(t, shift, visibleList)}
+      onOpenDetail={handleOpenDetail}
+      onToggle={handleToggle}
+      onUpdate={handleUpdate}
+      onDelete={handleDelete}
+      onOpenNote={handleOpenNote}
+      onDuplicate={handleDuplicate}
+      onAddSubtask={handleAddSubtask}
+      onChangeIndent={handleChangeIndent}
+      onMoveToProject={handleMoveToProject}
+      onCopyLink={handleCopyLink}
+      onDragStartTask={(t) => setDraggingTask(t)}
+      onDragEndTask={() => {
+        setDraggingTask(null);
+        setDragOverSection(null);
+      }}
+      onDropOnTask={handleDropOnTask}
+      onSelectLabel={(lbl) => setActiveView({ kind: "label", label: lbl })}
+      onSelectProject={(fp) =>
+        setActiveView({ kind: "project", filePath: fp })
+      }
+    />
+  );
   const handleAddTask = (params: {
     title: string;
     dueDate: string | null;
@@ -188,7 +417,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       emptyMessage?: string;
     }
   ) => {
-    const filtered = sortTasks(tasks.filter(filterTask));
+    const filtered = sortTasks(
+      tasks.filter((t) => filterTask(t) && !isHiddenByCollapse(t))
+    );
     return (
       <>
         {filtered.length === 0 ? (
@@ -198,25 +429,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           </div>
         ) : (
           <div className="tf-task-list">
-            {filtered.map((task) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                projectName={projectNameMap.get(task.filePath)}
-                showProjectBadge={options?.showProjectBadge ?? true}
-                confirmBeforeDelete={plugin.settings.confirmBeforeDelete}
-                onToggle={handleToggle}
-                onUpdate={handleUpdate}
-                onDelete={handleDelete}
-                onOpenNote={handleOpenNote}
-                onSelectLabel={(lbl) =>
-                  setActiveView({ kind: "label", label: lbl })
-                }
-                onSelectProject={(fp) =>
-                  setActiveView({ kind: "project", filePath: fp })
-                }
-              />
-            ))}
+            {filtered.map((task) =>
+              renderTaskRow(task, filtered, options?.showProjectBadge ?? true)
+            )}
           </div>
         )}
 
@@ -294,24 +509,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
               </div>
             ) : (
               <div className="tf-task-list">
-                {dateTasks.map((task) => (
-                  <TaskRow
-                    key={task.id}
-                    task={task}
-                    projectName={projectNameMap.get(task.filePath)}
-                    confirmBeforeDelete={plugin.settings.confirmBeforeDelete}
-                    onToggle={handleToggle}
-                    onUpdate={handleUpdate}
-                    onDelete={handleDelete}
-                    onOpenNote={handleOpenNote}
-                    onSelectLabel={(lbl) =>
-                      setActiveView({ kind: "label", label: lbl })
-                    }
-                    onSelectProject={(fp) =>
-                      setActiveView({ kind: "project", filePath: fp })
-                    }
-                  />
-                ))}
+                {dateTasks
+                  .filter((t) => !isHiddenByCollapse(t))
+                  .map((task) => renderTaskRow(task, dateTasks))}
               </div>
             )}
             <div className="tf-composer-wrapper">
@@ -402,24 +602,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
                 </button>
               </div>
               <div className="tf-task-list">
-                {overdue.map((task) => (
-                  <TaskRow
-                    key={task.id}
-                    task={task}
-                    projectName={projectNameMap.get(task.filePath)}
-                    confirmBeforeDelete={plugin.settings.confirmBeforeDelete}
-                    onToggle={handleToggle}
-                    onUpdate={handleUpdate}
-                    onDelete={handleDelete}
-                    onOpenNote={handleOpenNote}
-                    onSelectLabel={(lbl) =>
-                      setActiveView({ kind: "label", label: lbl })
-                    }
-                    onSelectProject={(fp) =>
-                      setActiveView({ kind: "project", filePath: fp })
-                    }
-                  />
-                ))}
+                {overdue
+                  .filter((t) => !isHiddenByCollapse(t))
+                  .map((task) => renderTaskRow(task, overdue))}
               </div>
             </section>
           )}
@@ -439,24 +624,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
               </div>
             ) : (
               <div className="tf-task-list">
-                {dueToday.map((task) => (
-                  <TaskRow
-                    key={task.id}
-                    task={task}
-                    projectName={projectNameMap.get(task.filePath)}
-                    confirmBeforeDelete={plugin.settings.confirmBeforeDelete}
-                    onToggle={handleToggle}
-                    onUpdate={handleUpdate}
-                    onDelete={handleDelete}
-                    onOpenNote={handleOpenNote}
-                    onSelectLabel={(lbl) =>
-                      setActiveView({ kind: "label", label: lbl })
-                    }
-                    onSelectProject={(fp) =>
-                      setActiveView({ kind: "project", filePath: fp })
-                    }
-                  />
-                ))}
+                {dueToday
+                  .filter((t) => !isHiddenByCollapse(t))
+                  .map((task) => renderTaskRow(task, dueToday))}
               </div>
             )}
 
@@ -475,7 +645,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     if (activeView.kind === "upcoming") {
       return (
         <UpcomingView
-          tasks={snapshot.tasks.filter(filterTask)}
+          tasks={snapshot.tasks.filter(
+            (t) => filterTask(t) && !isHiddenByCollapse(t)
+          )}
           calendarEvents={calSnapshot.events}
           calendarTodos={visibleCalendarTodos}
           importedUids={importedUids}
@@ -493,6 +665,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           onSelectProject={(fp) =>
             setActiveView({ kind: "project", filePath: fp })
           }
+          renderTaskRow={(task, list) => renderTaskRow(task, list)}
         />
       );
     }
@@ -676,6 +849,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
             allProjects={snapshot.projects}
             showCompleted={showCompleted}
             selectedDate={selectedDate}
+            onOpenDetail={handleOpenDetail}
             onToggle={handleToggle}
             onDelete={handleDelete}
             onOpenNote={handleOpenNote}
@@ -694,13 +868,47 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       return (
         <div className="tf-project-list">
           {activeProject.sections.map((sec) => {
-            const visible = sec.tasks.filter(filterTask);
+            const visible = sec.tasks.filter(
+              (t) => filterTask(t) && !isHiddenByCollapse(t)
+            );
             if (sec.headingLine === null && visible.length === 0) return null;
+            const secKey = `${activeProject.filePath}::${
+              sec.headingLine ?? "__none__"
+            }`;
+            const secTargetName = sec.headingLine !== null ? sec.name : null;
 
             return (
               <section
                 key={sec.headingLine ?? "no-section"}
-                className="tf-section-group"
+                className={`tf-section-group ${
+                  dragOverSection === secKey ? "is-section-drop-target" : ""
+                }`}
+                onDragOver={(e) => {
+                  if (!draggingTask) return;
+                  e.preventDefault();
+                  if (dragOverSection !== secKey) setDragOverSection(secKey);
+                }}
+                onDragLeave={() => {
+                  if (dragOverSection === secKey) setDragOverSection(null);
+                }}
+                onDrop={(e) => {
+                  if (!draggingTask) return;
+                  // Only handle container drop when not handled by child TaskRow
+                  if (e.defaultPrevented) return;
+                  e.preventDefault();
+                  const src = draggingTask;
+                  setDraggingTask(null);
+                  setDragOverSection(null);
+                  if (src.filePath === activeProject.filePath) {
+                    void plugin.store.moveTaskToSection(src, secTargetName);
+                  } else {
+                    void plugin.store.moveTaskToFile(
+                      src,
+                      activeProject.filePath,
+                      secTargetName
+                    );
+                  }
+                }}
               >
                 {sec.headingLine !== null && (
                   <div className="tf-section-header">
@@ -712,21 +920,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
                 )}
 
                 <div className="tf-task-list">
-                  {visible.map((task) => (
-                    <TaskRow
-                      key={task.id}
-                      task={task}
-                      showProjectBadge={false}
-                      confirmBeforeDelete={plugin.settings.confirmBeforeDelete}
-                      onToggle={handleToggle}
-                      onUpdate={handleUpdate}
-                      onDelete={handleDelete}
-                      onOpenNote={handleOpenNote}
-                      onSelectLabel={(lbl) =>
-                        setActiveView({ kind: "label", label: lbl })
-                      }
-                    />
-                  ))}
+                  {visible.map((task) => renderTaskRow(task, visible, false))}
                 </div>
 
                 <InlineTaskComposer
@@ -772,11 +966,14 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
           activeView={activeView}
           searchQuery={searchQuery}
+          inboxFile={plugin.settings.inboxPath}
+          isDraggingTask={draggingTask !== null}
           onSearchChange={(q) => setSearchQuery(q)}
           onSelectDate={(d) => setSelectedDate(d)}
           onSelectView={(v) => {
             setSearchQuery("");
             setPriorityFilter("all");
+            setSelectedIds(new Set());
             setActiveView(v);
           }}
           onOpenQuickAdd={() => plugin.openQuickAdd(activeView)}
@@ -786,6 +983,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
               setActiveView({ kind: "project", filePath: created.filePath });
             }
           }}
+          onDropTaskToFile={handleDropToFile}
         />
       )}
 
@@ -926,6 +1124,60 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           </div>
         </header>
 
+        <BulkActionBar
+          selectedCount={selectedIds.size}
+          totalVisibleCount={snapshot.tasks.filter(filterTask).length}
+          projects={snapshot.projects}
+          inboxFile={plugin.settings.inboxPath}
+          onSelectAll={() => {
+            const allFiltered = snapshot.tasks.filter(filterTask);
+            setSelectedIds(new Set(allFiltered.map((t) => t.id)));
+          }}
+          onClearSelection={() => setSelectedIds(new Set())}
+          onBulkComplete={async () => {
+            const targets = snapshot.tasks.filter((t) => selectedIds.has(t.id));
+            setSelectedIds(new Set());
+            await plugin.store.bulkComplete(targets);
+          }}
+          onBulkReschedule={async (dueDate) => {
+            const targets = snapshot.tasks.filter((t) => selectedIds.has(t.id));
+            setSelectedIds(new Set());
+            await plugin.store.bulkUpdate(
+              targets,
+              { dueDate },
+              dueDate ? `Rescheduled ${targets.length} tasks` : `Cleared date on ${targets.length} tasks`
+            );
+          }}
+          onBulkPriority={async (priority) => {
+            const targets = snapshot.tasks.filter((t) => selectedIds.has(t.id));
+            setSelectedIds(new Set());
+            await plugin.store.bulkUpdate(
+              targets,
+              { priority },
+              `Set priority P${priority} on ${targets.length} tasks`
+            );
+          }}
+          onBulkAddLabel={async (label) => {
+            const targets = snapshot.tasks.filter((t) => selectedIds.has(t.id));
+            setSelectedIds(new Set());
+            await plugin.store.bulkUpdate(
+              targets,
+              { addLabel: label },
+              `Added #${label} to ${targets.length} tasks`
+            );
+          }}
+          onBulkMoveToProject={async (targetFilePath) => {
+            const targets = snapshot.tasks.filter((t) => selectedIds.has(t.id));
+            setSelectedIds(new Set());
+            await plugin.store.bulkMoveToProject(targets, targetFilePath);
+          }}
+          onBulkDelete={async () => {
+            const targets = snapshot.tasks.filter((t) => selectedIds.has(t.id));
+            setSelectedIds(new Set());
+            await plugin.store.bulkDelete(targets);
+          }}
+        />
+
         <div
           className={`tf-content ${
             activeProject?.defaultDisplayMode === "board"
@@ -935,6 +1187,14 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         >
           {renderMainContent()}
         </div>
+
+        <UndoToast
+          toast={toast}
+          onUndo={async () => {
+            await plugin.store.undo();
+          }}
+          onDismiss={() => plugin.store.undoManager.dismissToast()}
+        />
       </main>
     </div>
   );

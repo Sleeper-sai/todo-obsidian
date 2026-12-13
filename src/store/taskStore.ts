@@ -1,12 +1,20 @@
 import { App, MarkdownView, Notice, TFile, TFolder, normalizePath } from "obsidian";
 import {
   addSectionToContent,
+  addSubtaskToContent,
   appendTaskToContent,
+  changeTaskIndentInContent,
   deleteTaskInContent,
+  duplicateTaskInContent,
+  ensureTaskBlockIdInContent,
+  extractTaskBlockLines,
   moveTaskToSectionInContent,
   ParsedFileResult,
   parseMarkdownFile,
+  reorderTaskInContent,
+  resolveTaskLineNumber,
   serializeTaskLine,
+  TaskLocator,
   toggleTaskInContent,
   updateTaskInContent,
 } from "../core/markdownParser";
@@ -18,6 +26,7 @@ import {
   TaskflowSettings,
   TaskItem,
 } from "../types";
+import { FilePatchSnapshot, UndoManager } from "./undoManager";
 
 export interface LabelSummary {
   name: string;
@@ -37,12 +46,23 @@ export interface TaskStoreSnapshot {
 
 type Listener = (snapshot: TaskStoreSnapshot) => void;
 
+function toLocator(task: TaskItem): TaskLocator {
+  return {
+    blockId: task.blockId,
+    lineNumber: task.lineNumber,
+    rawLine: task.rawLine,
+    title: task.title,
+  };
+}
+
 export class TaskStore {
   private app: App;
   private getSettings: () => TaskflowSettings;
   private saveSettings: () => Promise<void>;
   private fileCache = new Map<string, ParsedFileResult>();
   private listeners = new Set<Listener>();
+  readonly undoManager = new UndoManager();
+
   private snapshot: TaskStoreSnapshot = {
     tasks: [],
     projects: [],
@@ -75,6 +95,15 @@ export class TaskStore {
 
   getSnapshot(): TaskStoreSnapshot {
     return this.snapshot;
+  }
+
+  dispose(): void {
+    if (this.rebuildTimer !== null) {
+      window.clearTimeout(this.rebuildTimer);
+      this.rebuildTimer = null;
+    }
+    this.undoManager.dispose();
+    this.listeners.clear();
   }
 
   private emit(): void {
@@ -128,7 +157,7 @@ export class TaskStore {
       const parsed = parseMarkdownFile(file.path, content);
       this.fileCache.set(file.path, parsed);
     } catch (err) {
-      console.error(`Taskflow: failed to parse ${file.path}`, err);
+      console.error(`TodoFlow: failed to parse ${file.path}`, err);
     }
   }
 
@@ -269,6 +298,22 @@ export class TaskStore {
     return await this.app.vault.create(normalized, initialContent);
   }
 
+  private async processFileWithSnapshot(
+    file: TFile,
+    transform: (content: string) => string
+  ): Promise<FilePatchSnapshot | null> {
+    let before = "";
+    let after = "";
+    await this.app.vault.process(file, (content) => {
+      before = content;
+      after = transform(content);
+      return after;
+    });
+    await this.handleFileCreatedOrModified(file);
+    if (before === after) return null;
+    return { filePath: file.path, before, after };
+  }
+
   resolveProjectPath(projectQuery: string | null): string {
     const settings = this.getSettings();
     const inboxPath = normalizePath(settings.inboxPath || "Inbox.md");
@@ -285,14 +330,59 @@ export class TaskStore {
     );
     if (match) return match.filePath;
 
-    // Create under projectsFolder if user explicitly targeted a new project
     const folder = normalizePath(settings.projectsFolder || "Projects");
     const safeName = projectQuery.replace(/[\\/:*?"<>|]/g, "-").trim();
     return normalizePath(`${folder}/${safeName}.md`);
   }
 
+  getSubtasks(parentTask: TaskItem): TaskItem[] {
+    return this.snapshot.tasks.filter(
+      (t) => t.filePath === parentTask.filePath && t.parentId === parentTask.id
+    );
+  }
+
+  getDescendantTasks(parentTask: TaskItem): TaskItem[] {
+    return this.snapshot.tasks.filter(
+      (t) =>
+        t.filePath === parentTask.filePath &&
+        t.lineNumber > parentTask.lineNumber &&
+        t.lineNumber <= parentTask.blockEndLine
+    );
+  }
+
+  async undo(): Promise<boolean> {
+    const entry = this.undoManager.popUndo();
+    if (!entry) return false;
+
+    for (const patch of [...entry.patches].reverse()) {
+      const file = this.app.vault.getAbstractFileByPath(patch.filePath);
+      if (file instanceof TFile) {
+        await this.app.vault.process(file, () => patch.before);
+        await this.handleFileCreatedOrModified(file);
+      }
+    }
+    this.undoManager.showToast(`Undid: ${entry.label}`, false);
+    return true;
+  }
+
+  async redo(): Promise<boolean> {
+    const entry = this.undoManager.popRedo();
+    if (!entry) return false;
+
+    for (const patch of entry.patches) {
+      const file = this.app.vault.getAbstractFileByPath(patch.filePath);
+      if (file instanceof TFile) {
+        await this.app.vault.process(file, () => patch.after);
+        await this.handleFileCreatedOrModified(file);
+      }
+    }
+    this.undoManager.showToast(`Redid: ${entry.label}`, false);
+    return true;
+  }
+
   async addTask(params: {
     title: string;
+    description?: string;
     dueDate?: string | null;
     dueTime?: string | null;
     priority?: Priority;
@@ -316,29 +406,48 @@ export class TaskStore {
       labels: params.labels ?? [],
     });
 
-    await this.app.vault.process(file, (content) =>
-      appendTaskToContent(content, taskLine, params.section ?? null)
+    const descLines =
+      params.description && params.description.trim()
+        ? params.description
+            .split(/\r?\n/)
+            .map((l) => `  ${l.trimEnd()}`)
+            .join("\n")
+        : "";
+    const block = descLines ? `${taskLine}\n${descLines}` : taskLine;
+
+    const patch = await this.processFileWithSnapshot(file, (content) =>
+      appendTaskToContent(content, block, params.section ?? null)
     );
-    await this.handleFileCreatedOrModified(file);
+    if (patch) {
+      this.undoManager.push(`Added "${params.title}"`, [patch]);
+    }
   }
 
-  async toggleTask(task: TaskItem): Promise<void> {
+  async toggleTask(
+    task: TaskItem,
+    options: { completeChildren?: boolean } = {}
+  ): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(task.filePath);
     if (!(file instanceof TFile)) {
       new Notice(`File not found: ${task.filePath}`);
       return;
     }
     const todayStr = getTodayStr();
-    await this.app.vault.process(file, (content) =>
-      toggleTaskInContent(content, task.lineNumber, todayStr)
+    const locator = toLocator(task);
+    const patch = await this.processFileWithSnapshot(file, (content) =>
+      toggleTaskInContent(content, locator, todayStr, options)
     );
-    await this.handleFileCreatedOrModified(file);
+    if (patch) {
+      const verb = task.completed ? "Reopened" : "Completed";
+      this.undoManager.push(`${verb} "${task.title}"`, [patch]);
+    }
   }
 
   async updateTask(
     task: TaskItem,
     updates: Partial<{
       title: string;
+      description: string;
       priority: Priority;
       dueDate: string | null;
       dueTime: string | null;
@@ -350,19 +459,73 @@ export class TaskStore {
     const file = this.app.vault.getAbstractFileByPath(task.filePath);
     if (!(file instanceof TFile)) return;
     const todayStr = getTodayStr();
-    await this.app.vault.process(file, (content) =>
-      updateTaskInContent(content, task.lineNumber, updates, todayStr)
+    const locator = toLocator(task);
+    const patch = await this.processFileWithSnapshot(file, (content) =>
+      updateTaskInContent(content, locator, updates, todayStr)
     );
-    await this.handleFileCreatedOrModified(file);
+    if (patch) {
+      const label =
+        updates.dueDate !== undefined
+          ? `Rescheduled "${task.title}"`
+          : `Updated "${task.title}"`;
+      this.undoManager.push(label, [patch]);
+    }
   }
 
   async deleteTask(task: TaskItem): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(task.filePath);
     if (!(file instanceof TFile)) return;
-    await this.app.vault.process(file, (content) =>
-      deleteTaskInContent(content, task.lineNumber)
+    const locator = toLocator(task);
+    const patch = await this.processFileWithSnapshot(file, (content) =>
+      deleteTaskInContent(content, locator)
     );
-    await this.handleFileCreatedOrModified(file);
+    if (patch) {
+      this.undoManager.push(`Deleted "${task.title}"`, [patch]);
+    }
+  }
+
+  async duplicateTask(task: TaskItem): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(task.filePath);
+    if (!(file instanceof TFile)) return;
+    const locator = toLocator(task);
+    const patch = await this.processFileWithSnapshot(file, (content) =>
+      duplicateTaskInContent(content, locator)
+    );
+    if (patch) {
+      this.undoManager.push(`Duplicated "${task.title}"`, [patch]);
+    }
+  }
+
+  async addSubtask(parentTask: TaskItem, title: string): Promise<void> {
+    const clean = title.trim();
+    if (!clean) return;
+    const file = this.app.vault.getAbstractFileByPath(parentTask.filePath);
+    if (!(file instanceof TFile)) return;
+    const locator = toLocator(parentTask);
+    const patch = await this.processFileWithSnapshot(file, (content) =>
+      addSubtaskToContent(content, locator, clean)
+    );
+    if (patch) {
+      this.undoManager.push(`Added subtask "${clean}"`, [patch]);
+    }
+  }
+
+  async changeTaskIndent(
+    task: TaskItem,
+    direction: "indent" | "outdent"
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(task.filePath);
+    if (!(file instanceof TFile)) return;
+    const locator = toLocator(task);
+    const patch = await this.processFileWithSnapshot(file, (content) =>
+      changeTaskIndentInContent(content, locator, direction)
+    );
+    if (patch) {
+      this.undoManager.push(
+        `${direction === "indent" ? "Indented" : "Outdented"} "${task.title}"`,
+        [patch]
+      );
+    }
   }
 
   async moveTaskToSection(
@@ -371,19 +534,301 @@ export class TaskStore {
   ): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(task.filePath);
     if (!(file instanceof TFile)) return;
-    await this.app.vault.process(file, (content) =>
-      moveTaskToSectionInContent(content, task.lineNumber, targetSectionName)
+    const locator = toLocator(task);
+    const patch = await this.processFileWithSnapshot(file, (content) =>
+      moveTaskToSectionInContent(content, locator, targetSectionName)
     );
-    await this.handleFileCreatedOrModified(file);
+    if (patch) {
+      this.undoManager.push(`Moved "${task.title}"`, [patch]);
+    }
+  }
+
+  async moveTaskToFile(
+    task: TaskItem,
+    targetFilePath: string,
+    targetSectionName: string | null = null
+  ): Promise<void> {
+    const normTarget = normalizePath(targetFilePath);
+    if (normTarget === normalizePath(task.filePath)) {
+      if (targetSectionName !== undefined) {
+        await this.moveTaskToSection(task, targetSectionName);
+      }
+      return;
+    }
+
+    const sourceFile = this.app.vault.getAbstractFileByPath(task.filePath);
+    if (!(sourceFile instanceof TFile)) return;
+    const targetFile = await this.ensureFile(normTarget, "");
+
+    const locator = toLocator(task);
+    let extractedBlock: string[] | null = null;
+
+    const patch1 = await this.processFileWithSnapshot(sourceFile, (content) => {
+      extractedBlock = extractTaskBlockLines(content, locator);
+      if (!extractedBlock) return content;
+      return deleteTaskInContent(content, locator);
+    });
+
+    if (!extractedBlock || !patch1) return;
+
+    // Normalize base indent to 0 when moving to another file
+    const baseIndentLen = task.indent.length;
+    const normalizedBlock = (extractedBlock as string[])
+      .map((l) => l.slice(baseIndentLen))
+      .join("\n");
+
+    const patch2 = await this.processFileWithSnapshot(targetFile, (content) =>
+      appendTaskToContent(content, normalizedBlock, targetSectionName)
+    );
+
+    const patches = [patch1, ...(patch2 ? [patch2] : [])];
+    this.undoManager.push(`Moved "${task.title}"`, patches);
+  }
+
+  async reorderTask(
+    sourceTask: TaskItem,
+    targetTask: TaskItem,
+    position: "before" | "after"
+  ): Promise<void> {
+    if (sourceTask.filePath !== targetTask.filePath) {
+      await this.moveTaskToFile(
+        sourceTask,
+        targetTask.filePath,
+        targetTask.section
+      );
+      return;
+    }
+    const file = this.app.vault.getAbstractFileByPath(sourceTask.filePath);
+    if (!(file instanceof TFile)) return;
+    const srcLoc = toLocator(sourceTask);
+    const tgtLoc = toLocator(targetTask);
+    const patch = await this.processFileWithSnapshot(file, (content) =>
+      reorderTaskInContent(content, srcLoc, tgtLoc, position)
+    );
+    if (patch) {
+      this.undoManager.push(`Reordered "${sourceTask.title}"`, [patch]);
+    }
+  }
+
+  async ensureBlockId(task: TaskItem): Promise<string | null> {
+    if (task.blockId) return task.blockId;
+    const file = this.app.vault.getAbstractFileByPath(task.filePath);
+    if (!(file instanceof TFile)) return null;
+    const locator = toLocator(task);
+    let generatedId: string | null = null;
+    await this.processFileWithSnapshot(file, (content) => {
+      const res = ensureTaskBlockIdInContent(content, locator);
+      generatedId = res.blockId;
+      return res.content;
+    });
+    return generatedId;
+  }
+
+  async copyTaskLink(
+    task: TaskItem,
+    format: "wikilink" | "uri" = "wikilink"
+  ): Promise<void> {
+    const blockId = await this.ensureBlockId(task);
+    if (!blockId) {
+      new Notice("Could not generate task link.");
+      return;
+    }
+    const baseName = task.filePath.replace(/\.md$/i, "");
+    let text: string;
+    if (format === "wikilink") {
+      text = `[[${baseName}#^${blockId}]]`;
+    } else {
+      const vaultName = encodeURIComponent(this.app.vault.getName());
+      const fileParam = encodeURIComponent(`${baseName}#^${blockId}`);
+      text = `obsidian://open?vault=${vaultName}&file=${fileParam}`;
+    }
+
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      new Notice(`Copied ${format === "wikilink" ? "wiki link" : "Obsidian URI"}`);
+    } else {
+      new Notice(text);
+    }
+  }
+
+  // ---------------- Bulk Actions ----------------
+
+  private groupTasksByFile(tasks: TaskItem[]): Map<string, TaskItem[]> {
+    const byFile = new Map<string, TaskItem[]>();
+    for (const t of tasks) {
+      const list = byFile.get(t.filePath) ?? [];
+      list.push(t);
+      byFile.set(t.filePath, list);
+    }
+    return byFile;
+  }
+
+  async bulkComplete(tasks: TaskItem[]): Promise<void> {
+    const todayStr = getTodayStr();
+    const patches: FilePatchSnapshot[] = [];
+    for (const [filePath, list] of this.groupTasksByFile(tasks)) {
+      const file = this.app.vault.getAbstractFileByPath(filePath);
+      if (!(file instanceof TFile)) continue;
+      // Sort descending so recurring insertions don't shift earlier line numbers
+      const locators = list
+        .filter((t) => !t.completed)
+        .sort((a, b) => b.lineNumber - a.lineNumber)
+        .map(toLocator);
+      const patch = await this.processFileWithSnapshot(file, (content) => {
+        let next = content;
+        for (const loc of locators) {
+          next = toggleTaskInContent(next, loc, todayStr);
+        }
+        return next;
+      });
+      if (patch) patches.push(patch);
+    }
+    if (patches.length > 0) {
+      this.undoManager.push(`Completed ${tasks.length} tasks`, patches);
+    }
+  }
+
+  async bulkDelete(tasks: TaskItem[]): Promise<void> {
+    const patches: FilePatchSnapshot[] = [];
+    for (const [filePath, list] of this.groupTasksByFile(tasks)) {
+      const file = this.app.vault.getAbstractFileByPath(filePath);
+      if (!(file instanceof TFile)) continue;
+      const locators = [...list]
+        .sort((a, b) => b.lineNumber - a.lineNumber)
+        .map(toLocator);
+      const patch = await this.processFileWithSnapshot(file, (content) => {
+        let next = content;
+        for (const loc of locators) {
+          next = deleteTaskInContent(next, loc);
+        }
+        return next;
+      });
+      if (patch) patches.push(patch);
+    }
+    if (patches.length > 0) {
+      this.undoManager.push(`Deleted ${tasks.length} tasks`, patches);
+    }
+  }
+
+  async bulkUpdate(
+    tasks: TaskItem[],
+    updates: Partial<{
+      priority: Priority;
+      dueDate: string | null;
+      addLabel: string;
+    }>,
+    label: string
+  ): Promise<void> {
+    const todayStr = getTodayStr();
+    const patches: FilePatchSnapshot[] = [];
+    for (const [filePath, list] of this.groupTasksByFile(tasks)) {
+      const file = this.app.vault.getAbstractFileByPath(filePath);
+      if (!(file instanceof TFile)) continue;
+      const locators = list.map(toLocator);
+      const patch = await this.processFileWithSnapshot(file, (content) => {
+        let next = content;
+        for (const loc of locators) {
+          if (updates.addLabel) {
+            const lineNum = resolveTaskLineNumber(next, loc);
+            const parsed = parseMarkdownFile("tmp.md", next).tasks.find(
+              (t) => t.lineNumber === lineNum
+            );
+            if (parsed) {
+              const clean = updates.addLabel.replace(/^#/, "").trim();
+              const nextLabels = parsed.labels.some(
+                (l) => l.toLowerCase() === clean.toLowerCase()
+              )
+                ? parsed.labels
+                : [...parsed.labels, clean];
+              next = updateTaskInContent(
+                next,
+                loc,
+                { labels: nextLabels },
+                todayStr
+              );
+            }
+          } else {
+            next = updateTaskInContent(
+              next,
+              loc,
+              {
+                priority: updates.priority,
+                dueDate: updates.dueDate,
+              },
+              todayStr
+            );
+          }
+        }
+        return next;
+      });
+      if (patch) patches.push(patch);
+    }
+    if (patches.length > 0) {
+      this.undoManager.push(label, patches);
+    }
+  }
+
+  async bulkMoveToProject(
+    tasks: TaskItem[],
+    targetFilePath: string
+  ): Promise<void> {
+    const normTarget = normalizePath(targetFilePath);
+    const targetFile = await this.ensureFile(normTarget, "");
+    const patches: FilePatchSnapshot[] = [];
+    const blocksToAppend: string[] = [];
+
+    for (const [filePath, list] of this.groupTasksByFile(tasks)) {
+      if (normalizePath(filePath) === normTarget) continue;
+      const sourceFile = this.app.vault.getAbstractFileByPath(filePath);
+      if (!(sourceFile instanceof TFile)) continue;
+
+      const sortedDesc = [...list].sort((a, b) => b.lineNumber - a.lineNumber);
+      const extractedForFile: string[] = [];
+
+      const patch = await this.processFileWithSnapshot(sourceFile, (content) => {
+        let next = content;
+        for (const t of sortedDesc) {
+          const loc = toLocator(t);
+          const block = extractTaskBlockLines(next, loc);
+          if (block) {
+            const baseLen = t.indent.length;
+            extractedForFile.unshift(
+              block.map((l) => l.slice(baseLen)).join("\n")
+            );
+            next = deleteTaskInContent(next, loc);
+          }
+        }
+        return next;
+      });
+      if (patch) patches.push(patch);
+      blocksToAppend.push(...extractedForFile);
+    }
+
+    if (blocksToAppend.length > 0) {
+      const targetPatch = await this.processFileWithSnapshot(
+        targetFile,
+        (content) => {
+          let next = content;
+          for (const b of blocksToAppend) {
+            next = appendTaskToContent(next, b, null);
+          }
+          return next;
+        }
+      );
+      if (targetPatch) patches.push(targetPatch);
+    }
+
+    if (patches.length > 0) {
+      this.undoManager.push(`Moved ${tasks.length} tasks`, patches);
+    }
   }
 
   async addSection(filePath: string, sectionName: string): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(filePath);
     if (!(file instanceof TFile)) return;
-    await this.app.vault.process(file, (content) =>
+    await this.processFileWithSnapshot(file, (content) =>
       addSectionToContent(content, sectionName)
     );
-    await this.handleFileCreatedOrModified(file);
   }
 
   async createProject(
@@ -427,15 +872,18 @@ export class TaskStore {
       new Notice(`Could not find note: ${task.filePath}`);
       return;
     }
+    const content = await this.app.vault.cachedRead(file);
+    const actualLine = resolveTaskLineNumber(content, toLocator(task));
+
     const leaf = this.app.workspace.getLeaf(false);
     await leaf.openFile(file);
     const view = leaf.view;
     if (view instanceof MarkdownView) {
-      view.editor.setCursor({ line: task.lineNumber, ch: 0 });
+      view.editor.setCursor({ line: actualLine, ch: 0 });
       view.editor.scrollIntoView(
         {
-          from: { line: Math.max(0, task.lineNumber - 2), ch: 0 },
-          to: { line: task.lineNumber + 2, ch: 0 },
+          from: { line: Math.max(0, actualLine - 2), ch: 0 },
+          to: { line: actualLine + 2, ch: 0 },
         },
         true
       );

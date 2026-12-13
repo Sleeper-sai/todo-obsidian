@@ -1,4 +1,4 @@
-﻿/* Taskflow for Obsidian â€” Todoist-inspired local task manager styles */
+﻿/* TodoFlow for Obsidian -- Todoist-inspired local task manager styles */
 
 .workspace-leaf-content .taskflow-view-container {
   padding: 0;
@@ -1505,4 +1505,706 @@
   gap: 8px;
   padding-top: 6px;
   border-top: 1px dashed var(--background-modifier-border);
+}
+
+/* ==========================================================================
+   Phase 1: Task Detail Modal, Sub-tasks, Drag & Drop, Undo Toast, Bulk Bar
+   ========================================================================== */
+
+.tf-main {
+  position: relative;
+}
+
+/* Reusable compact buttons inside React views and modals */
+.tf-btn-primary,
+.tf-btn-secondary,
+.tf-btn-danger,
+.tf-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.tf-btn-primary {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.tf-btn-primary:hover {
+  filter: brightness(1.06);
+}
+
+.tf-btn-secondary {
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  border-color: var(--background-modifier-border);
+}
+
+.tf-btn-secondary:hover {
+  background: var(--background-modifier-hover);
+}
+
+.tf-btn-danger {
+  background: rgba(209, 69, 59, 0.12);
+  color: var(--text-error, #d1453b);
+  border-color: rgba(209, 69, 59, 0.35);
+}
+
+.tf-btn-danger:hover {
+  background: rgba(209, 69, 59, 0.22);
+}
+
+.tf-btn-ghost {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.tf-btn-ghost:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.tf-btn-xs {
+  padding: 3px 7px;
+  font-size: 11.5px;
+}
+
+.tf-btn-sm {
+  padding: 5px 11px;
+  font-size: 12.5px;
+}
+
+/* Task row Phase 1 extensions */
+.tf-task-row-wrapper {
+  display: flex;
+  flex-direction: column;
+}
+
+.tf-task-row.is-selected {
+  background: rgba(var(--interactive-accent-rgb, 209, 69, 59), 0.1);
+  border-radius: 6px;
+}
+
+.tf-task-row.is-dragging {
+  opacity: 0.45;
+}
+
+.tf-task-row.is-drop-before {
+  box-shadow: inset 0 2px 0 var(--interactive-accent);
+}
+
+.tf-task-row.is-drop-after {
+  box-shadow: inset 0 -2px 0 var(--interactive-accent);
+}
+
+.tf-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-faint);
+  cursor: grab;
+  opacity: 0;
+  margin-right: 2px;
+  padding: 2px 0;
+}
+
+.tf-task-row:hover .tf-drag-handle,
+.tf-board-card:hover .tf-drag-handle {
+  opacity: 1;
+}
+
+.tf-select-box {
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  border-radius: 4px;
+  border: 1.5px solid var(--text-faint);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin-right: 4px;
+  cursor: pointer;
+  opacity: 0;
+  color: var(--text-on-accent);
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+
+.tf-task-row:hover .tf-select-box,
+.tf-select-box.is-visible {
+  opacity: 1;
+}
+
+.tf-select-box.is-checked {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  opacity: 1;
+}
+
+.tf-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin-right: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tf-collapse-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.tf-task-content {
+  cursor: pointer;
+}
+
+.tf-task-description-preview {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 640px;
+}
+
+.tf-meta-subtasks {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: var(--background-modifier-hover);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.tf-composer-desc-input {
+  width: 100%;
+  resize: vertical;
+  font-size: 12.5px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  margin-bottom: 8px;
+}
+
+.tf-inline-subtask-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 8px 26px;
+}
+
+.tf-inline-subtask-input {
+  flex: 1;
+  min-width: 140px;
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+/* Task Row Overflow Menu */
+.tf-task-actions.is-menu-open {
+  opacity: 1;
+}
+
+.tf-task-more-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.tf-task-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  min-width: 196px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.tf-task-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.tf-task-menu-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.tf-task-menu-move {
+  position: relative;
+}
+
+.tf-task-submenu {
+  margin-left: 10px;
+  padding-left: 6px;
+  border-left: 1px solid var(--background-modifier-border);
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Drop targets on Sidebar projects & Project sections */
+.tf-nav-item.is-drop-target {
+  background: rgba(var(--interactive-accent-rgb, 209, 69, 59), 0.16);
+  outline: 1.5px dashed var(--interactive-accent);
+}
+
+.tf-section-group.is-section-drop-target {
+  background: rgba(var(--interactive-accent-rgb, 209, 69, 59), 0.06);
+  border-radius: 8px;
+  outline: 1px dashed var(--interactive-accent);
+}
+
+.tf-board-card-title {
+  cursor: pointer;
+}
+
+.tf-board-card-desc {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* Bulk Action Bar */
+.tf-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 18px;
+  background: var(--background-secondary);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.tf-bulk-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tf-bulk-count {
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--interactive-accent);
+}
+
+.tf-bulk-bar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tf-bulk-dropdown-wrap {
+  position: relative;
+}
+
+.tf-bulk-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 45;
+  min-width: 170px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tf-bulk-popover-item {
+  text-align: left;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.tf-bulk-popover-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.tf-bulk-popover-custom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-top: 1px solid var(--background-modifier-border);
+  margin-top: 2px;
+}
+
+.tf-input-sm {
+  font-size: 12px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+/* Undo Toast */
+.tf-undo-toast {
+  position: sticky;
+  bottom: 16px;
+  margin: 0 auto 12px;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--background-secondary-alt, #1f1f1f);
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+
+.tf-undo-toast-text {
+  font-size: 13px;
+}
+
+.tf-undo-toast-btn {
+  background: transparent;
+  border: none;
+  color: var(--interactive-accent);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.tf-undo-toast-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.tf-undo-toast-close {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+
+/* Task Detail Modal & Parent Complete Modal */
+.tf-detail-modal-container .modal {
+  width: 720px;
+  max-width: 94vw;
+}
+
+.tf-task-detail-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tf-detail-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.tf-detail-breadcrumb {
+  flex: 1;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tf-detail-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tf-detail-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(210px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.tf-detail-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tf-detail-title-input {
+  width: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.tf-detail-field-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  display: block;
+  margin-bottom: 4px;
+}
+
+.tf-detail-desc-input {
+  width: 100%;
+  resize: vertical;
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.tf-detail-subtasks-host {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.tf-detail-subtasks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.tf-detail-subtask-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.tf-detail-subtask-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.tf-detail-subtask-row.is-completed .tf-detail-subtask-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.tf-detail-subtask-title {
+  flex: 1;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--text-normal);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tf-detail-subtask-date {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tf-detail-subtask-add {
+  display: flex;
+  gap: 6px;
+}
+
+.tf-detail-subtask-input {
+  flex: 1;
+  font-size: 12.5px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.tf-detail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.tf-detail-meta-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tf-detail-section-wrap {
+  margin-top: 6px;
+}
+
+.tf-detail-select,
+.tf-detail-input {
+  width: 100%;
+  font-size: 12.5px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.tf-detail-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tf-detail-priority-pills {
+  display: flex;
+  gap: 6px;
+}
+
+.tf-priority-pill {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tf-priority-pill.is-active {
+  border-color: var(--interactive-accent);
+  background: rgba(var(--interactive-accent-rgb, 209, 69, 59), 0.14);
+  color: var(--text-normal);
+}
+
+.tf-detail-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.tf-detail-footer-left,
+.tf-detail-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tf-checkbox.tf-priority-1 {
+  border-color: #d1453b;
+  background: rgba(209, 69, 59, 0.12);
+}
+
+.tf-checkbox.tf-priority-2 {
+  border-color: #eb8909;
+  background: rgba(235, 137, 9, 0.12);
+}
+
+.tf-checkbox.tf-priority-3 {
+  border-color: #246fe0;
+  background: rgba(36, 111, 224, 0.12);
+}
+
+.tf-checkbox.tf-priority-4 {
+  border-color: var(--text-faint);
+}
+
+.tf-parent-complete-modal .tf-modal-title {
+  margin-top: 0;
+  margin-bottom: 6px;
+}
+
+.tf-parent-complete-modal .tf-modal-desc {
+  color: var(--text-muted);
+  margin-bottom: 14px;
+}
+
+.tf-parent-complete-modal .tf-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 680px) {
+  .tf-detail-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-btn-primary,
+  .tf-btn-secondary,
+  .tf-btn-danger,
+  .tf-btn-ghost,
+  .tf-select-box {
+    transition: none;
+  }
 }

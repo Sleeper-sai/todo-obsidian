@@ -1,9 +1,15 @@
 import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { CalendarManager } from "./calendar/calendarManager";
 import { QuickAddModal } from "./modals/QuickAddModal";
+import { TaskDetailModal } from "./modals/TaskDetailModal";
 import { TaskflowSettingTab } from "./settings/TaskflowSettingTab";
 import { TaskStore } from "./store/taskStore";
-import { DEFAULT_SETTINGS, TaskflowSettings, ViewType } from "./types";
+import {
+  DEFAULT_SETTINGS,
+  TaskflowSettings,
+  TaskItem,
+  ViewType,
+} from "./types";
 import { TASKFLOW_VIEW_TYPE, TaskflowItemView } from "./views/TaskflowItemView";
 
 export default class TaskflowPlugin extends Plugin {
@@ -65,6 +71,26 @@ export default class TaskflowPlugin extends Plugin {
       name: "Quick Add Task",
       callback: () => {
         this.openQuickAdd();
+      },
+    });
+
+    this.addCommand({
+      id: "undo-task-action",
+      name: "Undo last task action",
+      callback: () => {
+        void this.store.undo().then((ok) => {
+          if (!ok) new Notice("Nothing to undo.");
+        });
+      },
+    });
+
+    this.addCommand({
+      id: "redo-task-action",
+      name: "Redo last task action",
+      callback: () => {
+        void this.store.redo().then((ok) => {
+          if (!ok) new Notice("Nothing to redo.");
+        });
       },
     });
 
@@ -146,11 +172,18 @@ export default class TaskflowPlugin extends Plugin {
   }
 
   onunload(): void {
-    // Obsidian detaches registered views automatically
+    this.store?.dispose();
   }
 
   openQuickAdd(defaultView?: ViewType, defaultSection?: string | null): void {
     new QuickAddModal(this.app, this.store, defaultView, defaultSection).open();
+  }
+
+  openTaskDetail(task: TaskItem): void {
+    new TaskDetailModal(this.app, this.store, task, {
+      inboxFile: this.settings.inboxPath,
+      confirmBeforeDelete: this.settings.confirmBeforeDelete,
+    }).open();
   }
 
   async activateView(view: ViewType = { kind: "today" }): Promise<void> {

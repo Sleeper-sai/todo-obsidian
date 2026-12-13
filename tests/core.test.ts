@@ -7,6 +7,12 @@ import {
   moveTaskToSectionInContent,
   deleteTaskInContent,
   updateTaskInContent,
+  ensureTaskBlockIdInContent,
+  resolveTaskLineNumber,
+  duplicateTaskInContent,
+  addSubtaskToContent,
+  changeTaskIndentInContent,
+  reorderTaskInContent,
 } from "../src/core/markdownParser";
 import { computeNextDueDate } from "../src/core/recurrence";
 import { parseQuickAdd } from "../src/core/quickAddParser";
@@ -322,5 +328,140 @@ describe("ICS Calendar Parser (VEVENT & VTODO)", () => {
       "Republic Day",
       "Pongal",
     ]);
+  });
+});
+
+describe("Phase 1: Descriptions, Block IDs, Subtasks, Duplicate & Reorder", () => {
+  it("parses, updates, deletes, and preserves indented task descriptions across recurrence", () => {
+    const md = [
+      "- [ ] Weekly report 📅 2026-12-14 🔁 every week 🔺",
+      "  Include sprint velocity",
+      "  Send to leadership",
+      "  - [ ] Export CSV",
+    ].join("\n");
+
+    const parsed = parseMarkdownFile("Work.md", md);
+    expect(parsed.tasks).toHaveLength(2);
+    expect(parsed.tasks[0].description).toBe(
+      "Include sprint velocity\nSend to leadership"
+    );
+    expect(parsed.tasks[1].parentId).toBe(parsed.tasks[0].id);
+
+    // Update description
+    const updated = updateTaskInContent(md, 0, {
+      description: "Updated line 1\nUpdated line 2",
+    });
+    const reParsed = parseMarkdownFile("Work.md", updated);
+    expect(reParsed.tasks[0].description).toBe("Updated line 1\nUpdated line 2");
+    expect(reParsed.tasks[1].title).toBe("Export CSV");
+
+    // Completing recurring task rolls forward next occurrence with description preserved
+    const rolled = toggleTaskInContent(updated, 0, "2026-12-14");
+    expect(rolled).toContain("- [ ] Weekly report 🔺 🔁 every week 📅 2026-12-21");
+    expect(rolled).toContain("  Updated line 1");
+    expect(rolled).toContain("- [x] Weekly report");
+
+    // Deleting parent deletes indented description and subtasks cleanly
+    const deleted = deleteTaskInContent(updated, 0);
+    expect(deleted.trim()).toBe("");
+  });
+
+  it("lazily adds stable ^tf- block IDs and resolves moved lines by blockId", () => {
+    const md = ["- [ ] Alpha task 📅 2026-12-14", "- [ ] Beta task"].join("\n");
+
+    const ensured = ensureTaskBlockIdInContent(md, 1, "tf-abc123");
+    expect(ensured.blockId).toBe("tf-abc123");
+    expect(ensured.content).toContain("- [ ] Beta task ^tf-abc123");
+
+    // Insert lines above Beta so its lineNumber shifts from 1 -> 3
+    const shifted = "Intro note\nAnother line\n" + ensured.content;
+    const resolvedLine = resolveTaskLineNumber(shifted, {
+      blockId: "tf-abc123",
+      lineNumber: 1,
+      rawLine: "- [ ] Beta task ^tf-abc123",
+    });
+    expect(resolvedLine).toBe(3);
+
+    const parsed = parseMarkdownFile("Inbox.md", shifted);
+    expect(parsed.tasks[1].blockId).toBe("tf-abc123");
+    expect(parsed.tasks[1].title).toBe("Beta task");
+  });
+
+  it("adds subtasks, indents/outdents blocks, completes parent + children, and duplicates without copying blockId", () => {
+    const md = [
+      "- [ ] Launch site ^tf-launch1",
+      "  Prep DNS & SSL",
+      "- [ ] Next unrelated task",
+    ].join("\n");
+
+    // Add subtask
+    const withSub = addSubtaskToContent(md, 0, "Verify TLS cert ⏫");
+    const parsedSub = parseMarkdownFile("Proj.md", withSub);
+    expect(parsedSub.tasks).toHaveLength(3);
+    expect(parsedSub.tasks[1].title).toBe("Verify TLS cert");
+    expect(parsedSub.tasks[1].parentId).toBe(parsedSub.tasks[0].id);
+    expect(parsedSub.tasks[1].indentLevel).toBe(2);
+
+    // Complete parent & open child together
+    const completedAll = toggleTaskInContent(withSub, 0, "2026-12-14", {
+      completeChildren: true,
+    });
+    const parsedDone = parseMarkdownFile("Proj.md", completedAll);
+    expect(parsedDone.tasks[0].completed).toBe(true);
+    expect(parsedDone.tasks[1].completed).toBe(true);
+    expect(parsedDone.tasks[2].completed).toBe(false);
+
+    // Duplicate parent task (should clone block, strip ^tf- blockId)
+    const duped = duplicateTaskInContent(withSub, 0);
+    const matches = duped.match(/\^tf-launch1/g) ?? [];
+    expect(matches).toHaveLength(1);
+    const parsedDup = parseMarkdownFile("Proj.md", duped);
+    expect(parsedDup.tasks.filter((t) => t.title === "Launch site")).toHaveLength(2);
+
+    // Indent / outdent task
+    const indented = changeTaskIndentInContent(withSub, 3, "indent");
+    expect(indented.split("\n")[3].startsWith("  - [ ] Next unrelated task")).toBe(true);
+    const outdented = changeTaskIndentInContent(indented, 3, "outdent");
+    expect(outdented.split("\n")[3].startsWith("- [ ] Next unrelated task")).toBe(true);
+  });
+
+  it("reorders task blocks (with description + subtasks) and moves blocks between sections", () => {
+    const md = [
+      "## Todo",
+      "- [ ] First task",
+      "  First details",
+      "  - [ ] First sub",
+      "- [ ] Second task",
+      "",
+      "## Doing",
+      "- [ ] Active item",
+    ].join("\n");
+
+    // Reorder Second task before First task
+    const reordered = reorderTaskInContent(md, 4, 1, "before");
+    const parsedReorder = parseMarkdownFile("Board.md", reordered);
+    expect(parsedReorder.tasks.map((t) => t.title)).toEqual([
+      "Second task",
+      "First task",
+      "First sub",
+      "Active item",
+    ]);
+
+    // Guard against dropping parent onto its own child
+    const unchanged = reorderTaskInContent(md, 1, 3, "after");
+    expect(unchanged).toBe(md);
+
+    // Move First task block to Doing section
+    const movedSec = moveTaskToSectionInContent(md, 1, "Doing");
+    const parsedMoved = parseMarkdownFile("Board.md", movedSec);
+    const doingSection = parsedMoved.sections.find((s) => s.name === "Doing");
+    expect(doingSection?.tasks.map((t) => t.title)).toEqual([
+      "Active item",
+      "First task",
+      "First sub",
+    ]);
+    expect(
+      doingSection?.tasks.find((t) => t.title === "First task")?.description
+    ).toBe("First details");
   });
 });

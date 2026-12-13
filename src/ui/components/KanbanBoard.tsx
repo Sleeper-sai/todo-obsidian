@@ -17,6 +17,7 @@ interface KanbanBoardProps {
   allProjects: ProjectInfo[];
   showCompleted: boolean;
   selectedDate?: string | null;
+  onOpenDetail?: (task: TaskItem) => void;
   onToggle: (task: TaskItem) => Promise<void>;
   onDelete: (task: TaskItem) => Promise<void>;
   onOpenNote: (task: TaskItem) => Promise<void>;
@@ -43,6 +44,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   allProjects,
   showCompleted,
   selectedDate = null,
+  onOpenDetail,
   onToggle,
   onDelete,
   onOpenNote,
@@ -168,7 +170,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                         />
                       </button>
 
-                      <div className="tf-board-card-title">{task.title}</div>
+                      <div
+                        className="tf-board-card-title"
+                        onClick={() => onOpenDetail?.(task)}
+                      >
+                        {task.title}
+                      </div>
 
                       <div className="tf-board-card-tools">
                         <span className="tf-drag-handle" title="Drag to move">
@@ -192,6 +199,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                         </button>
                       </div>
                     </div>
+
+                    {task.description && (
+                      <div
+                        className="tf-board-card-desc"
+                        onClick={() => onOpenDetail?.(task)}
+                      >
+                        {task.description.split(/\r?\n/)[0]}
+                      </div>
+                    )}
 
                     {(task.dueDate ||
                       task.recurrence ||

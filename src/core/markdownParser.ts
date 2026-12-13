@@ -7,7 +7,7 @@ import {
 import { getTodayStr } from "./dateUtils";
 import { computeNextDueDate } from "./recurrence";
 
-const TASK_LINE_REGEX = /^([ \t]*)([-*])[ \t]+\[([ xX-])\]\s+(.*)$/;
+const TASK_LINE_REGEX = /^([ \t]*)([-*])[ \t]+\[([^\]]?)\]\s+(.*)$/;
 const HEADING_REGEX = /^(#{1,6})\s+(.+?)\s*#*$/;
 const FENCE_REGEX = /^[ \t]*(`{3,}|~{3,})/;
 
@@ -15,7 +15,8 @@ const FENCE_REGEX = /^[ \t]*(`{3,}|~{3,})/;
 const DUE_DATE_REGEX = /📅\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?/;
 const TIME_EMOJI_REGEX = /⏰\s*(\d{2}:\d{2})/;
 const COMPLETED_DATE_REGEX = /✅\s*(\d{4}-\d{2}-\d{2})/;
-const RECURRENCE_REGEX = /🔁\s*([^📅✅🔺⏫🔼🔽⏬⏰#\n]+)/u;
+const RECURRENCE_REGEX = /🔁\s*([^📅✅🔺⏫🔼🔽⏬⏰#\n^]+)/u;
+const BLOCK_ID_REGEX = /\s+\^(tf-[a-zA-Z0-9_-]+)\s*$/;
 const PRIORITY_EMOJI_MAP: Record<string, Priority> = {
   "🔺": 1,
   "⏫": 2,
@@ -33,7 +34,23 @@ export interface ParsedFileResult {
   tasks: TaskItem[];
 }
 
-function measureIndent(indent: string): number {
+export interface TaskLocator {
+  blockId: string | null;
+  lineNumber: number;
+  rawLine: string;
+  title?: string;
+}
+
+export function generateBlockId(): string {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let out = "tf-";
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+export function measureIndent(indent: string): number {
   let count = 0;
   for (const ch of indent) {
     count += ch === "\t" ? 2 : 1;
@@ -87,8 +104,17 @@ export function parseTaskBody(rawBody: string): {
   completedDate: string | null;
   recurrence: string | null;
   labels: string[];
+  blockId: string | null;
 } {
   let working = rawBody;
+
+  // Optional trailing Obsidian block ID ^tf-xxxxxx
+  let blockId: string | null = null;
+  const blockMatch = BLOCK_ID_REGEX.exec(working);
+  if (blockMatch) {
+    blockId = blockMatch[1];
+    working = working.slice(0, blockMatch.index);
+  }
 
   // Due date & optional time
   let dueDate: string | null = null;
@@ -159,6 +185,7 @@ export function parseTaskBody(rawBody: string): {
     completedDate,
     recurrence,
     labels,
+    blockId,
   };
 }
 
@@ -166,6 +193,7 @@ export function serializeTaskLine(params: {
   indent?: string;
   bullet?: "-" | "*";
   completed: boolean;
+  statusChar?: string;
   title: string;
   priority: Priority;
   dueDate: string | null;
@@ -173,10 +201,18 @@ export function serializeTaskLine(params: {
   completedDate?: string | null;
   recurrence?: string | null;
   labels?: string[];
+  blockId?: string | null;
 }): string {
   const indent = params.indent ?? "";
   const bullet = params.bullet ?? "-";
-  const checkbox = params.completed ? "[x]" : "[ ]";
+  const checkboxChar = params.completed
+    ? params.statusChar && params.statusChar.toLowerCase() === "x"
+      ? params.statusChar
+      : "x"
+    : params.statusChar && params.statusChar.toLowerCase() !== "x"
+      ? params.statusChar || " "
+      : " ";
+  const checkbox = `[${checkboxChar}]`;
   const parts: string[] = [`${indent}${bullet} ${checkbox} ${params.title.trim()}`];
 
   if (params.labels && params.labels.length > 0) {
@@ -208,11 +244,46 @@ export function serializeTaskLine(params: {
     parts.push(`✅ ${params.completedDate}`);
   }
 
+  if (params.blockId && params.blockId.trim().length > 0) {
+    parts.push(`^${params.blockId.trim()}`);
+  }
+
   return parts.join(" ");
 }
 
+function stripDescriptionIndent(line: string, baseIndentLevel: number): string {
+  const minStrip = baseIndentLevel + 2;
+  let stripped = 0;
+  let idx = 0;
+  while (idx < line.length && stripped < minStrip) {
+    if (line[idx] === "\t") {
+      stripped += 2;
+      idx++;
+    } else if (line[idx] === " ") {
+      stripped += 1;
+      idx++;
+    } else {
+      break;
+    }
+  }
+  return line.slice(idx);
+}
+
+function formatDescriptionLines(
+  description: string,
+  taskIndent: string
+): string[] {
+  if (!description.trim()) return [];
+  const childIndent = `${taskIndent}  `;
+  return description
+    .split(/\r?\n/)
+    .map((l) => l.trimEnd())
+    .filter((l, idx, arr) => l.length > 0 || (idx > 0 && idx < arr.length - 1))
+    .map((l) => `${childIndent}${l}`);
+}
+
 /**
- * Parses a Markdown file's contents into sections and tasks.
+ * Parses a Markdown file's contents into sections, tasks, indented descriptions, and subtasks.
  */
 export function parseMarkdownFile(
   filePath: string,
@@ -276,7 +347,7 @@ export function parseMarkdownFile(
     if (taskMatch) {
       const indent = taskMatch[1];
       const bullet = taskMatch[2] as "-" | "*";
-      const statusChar = taskMatch[3];
+      const statusChar = taskMatch[3] || " ";
       const completed = statusChar.toLowerCase() === "x";
       const indentLevel = measureIndent(indent);
       const parsed = parseTaskBody(taskMatch[4]);
@@ -292,9 +363,70 @@ export function parseMarkdownFile(
           ? indentStack[indentStack.length - 1].id
           : null;
 
-      const id = `${filePath}:${i}`;
+      const id = parsed.blockId ? parsed.blockId : `${filePath}:${i}`;
+
+      // Collect description lines (strictly indented non-task lines before the first child task)
+      // and compute blockEndLine (including all description lines and nested subtasks).
+      let endLine = i;
+      const descLines: string[] = [];
+      let seenChildTask = false;
+      let innerFence = false;
+      let innerFenceMarker = "";
+
+      for (let j = i + 1; j < lines.length; j++) {
+        const nextLine = lines[j];
+        if (nextLine.trim() === "") break;
+
+        const innerFenceMatch = FENCE_REGEX.exec(nextLine);
+        if (innerFenceMatch) {
+          const m = innerFenceMatch[1][0];
+          const leadingWs = /^([ \t]*)/.exec(nextLine)?.[1] ?? "";
+          if (!innerFence && measureIndent(leadingWs) > indentLevel) {
+            innerFence = true;
+            innerFenceMarker = m;
+            endLine = j;
+            if (!seenChildTask) {
+              descLines.push(stripDescriptionIndent(nextLine, indentLevel));
+            }
+            continue;
+          } else if (innerFence && m === innerFenceMarker) {
+            innerFence = false;
+            innerFenceMarker = "";
+            endLine = j;
+            if (!seenChildTask) {
+              descLines.push(stripDescriptionIndent(nextLine, indentLevel));
+            }
+            continue;
+          } else if (!innerFence) {
+            break;
+          }
+        }
+
+        if (innerFence) {
+          endLine = j;
+          if (!seenChildTask) {
+            descLines.push(stripDescriptionIndent(nextLine, indentLevel));
+          }
+          continue;
+        }
+
+        if (HEADING_REGEX.test(nextLine)) break;
+        const leadingWs = /^([ \t]*)/.exec(nextLine)?.[1] ?? "";
+        if (measureIndent(leadingWs) > indentLevel) {
+          endLine = j;
+          if (TASK_LINE_REGEX.test(nextLine)) {
+            seenChildTask = true;
+          } else if (!seenChildTask) {
+            descLines.push(stripDescriptionIndent(nextLine, indentLevel));
+          }
+        } else {
+          break;
+        }
+      }
+
       const task: TaskItem = {
         id,
+        blockId: parsed.blockId,
         filePath,
         lineNumber: i,
         rawLine: line,
@@ -302,6 +434,7 @@ export function parseMarkdownFile(
         indent,
         indentLevel,
         title: parsed.title,
+        description: descLines.join("\n"),
         completed,
         statusChar,
         priority: parsed.priority,
@@ -313,23 +446,8 @@ export function parseMarkdownFile(
         section: currentSection.headingLine !== null ? currentSection.name : null,
         sectionLine: currentSection.headingLine,
         parentId,
-        blockEndLine: i,
+        blockEndLine: endLine,
       };
-
-      // Compute blockEndLine (any strictly more indented lines directly following)
-      let endLine = i;
-      for (let j = i + 1; j < lines.length; j++) {
-        const nextLine = lines[j];
-        if (nextLine.trim() === "") break;
-        if (HEADING_REGEX.test(nextLine) || FENCE_REGEX.test(nextLine)) break;
-        const leadingWs = /^([ \t]*)/.exec(nextLine)?.[1] ?? "";
-        if (measureIndent(leadingWs) > indentLevel) {
-          endLine = j;
-        } else {
-          break;
-        }
-      }
-      task.blockEndLine = endLine;
 
       tasks.push(task);
       currentSection.tasks.push(task);
@@ -347,17 +465,137 @@ export function parseMarkdownFile(
 }
 
 /**
+ * Resolves a task's current 0-based lineNumber in `content`, resilient to line shifts
+ * from external edits in the note (by blockId -> exact rawLine -> closest title match).
+ */
+export function resolveTaskLineNumber(
+  content: string,
+  locator: number | TaskLocator
+): number {
+  if (typeof locator === "number") return locator;
+
+  const lines = content.split(/\r?\n/);
+
+  if (locator.blockId) {
+    const marker = `^${locator.blockId}`;
+    const byId = lines.findIndex((l) => l.includes(marker) && TASK_LINE_REGEX.test(l));
+    if (byId !== -1) return byId;
+  }
+
+  if (
+    locator.lineNumber >= 0 &&
+    locator.lineNumber < lines.length &&
+    lines[locator.lineNumber] === locator.rawLine
+  ) {
+    return locator.lineNumber;
+  }
+
+  // Search for identical rawLine nearest to locator.lineNumber
+  let bestIdx = -1;
+  let bestDist = Infinity;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i] === locator.rawLine) {
+      const dist = Math.abs(i - locator.lineNumber);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+  }
+  if (bestIdx !== -1) return bestIdx;
+
+  // Fallback: match parsed title nearest to locator.lineNumber
+  if (locator.title) {
+    for (let i = 0; i < lines.length; i++) {
+      const m = TASK_LINE_REGEX.exec(lines[i]);
+      if (m && parseTaskBody(m[4]).title === locator.title) {
+        const dist = Math.abs(i - locator.lineNumber);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+    }
+  }
+
+  return bestIdx !== -1 ? bestIdx : locator.lineNumber;
+}
+
+function getDescriptionEndLine(
+  lines: string[],
+  taskLine: number,
+  baseIndentLevel: number
+): number {
+  let descEnd = taskLine;
+  for (let j = taskLine + 1; j < lines.length; j++) {
+    const nextLine = lines[j];
+    if (nextLine.trim() === "") break;
+    if (HEADING_REGEX.test(nextLine) || FENCE_REGEX.test(nextLine)) break;
+    const leadingWs = /^([ \t]*)/.exec(nextLine)?.[1] ?? "";
+    if (measureIndent(leadingWs) <= baseIndentLevel) break;
+    if (TASK_LINE_REGEX.test(nextLine)) break;
+    descEnd = j;
+  }
+  return descEnd;
+}
+
+/**
+ * Ensures the target task has a `^tf-xxxxxx` block ID and returns `{ content, blockId }`.
+ */
+export function ensureTaskBlockIdInContent(
+  content: string,
+  locator: number | TaskLocator,
+  preferredBlockId?: string
+): { content: string; blockId: string | null } {
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/);
+  const lineNumber = resolveTaskLineNumber(content, locator);
+  if (lineNumber < 0 || lineNumber >= lines.length) {
+    return { content, blockId: null };
+  }
+
+  const match = TASK_LINE_REGEX.exec(lines[lineNumber]);
+  if (!match) return { content, blockId: null };
+
+  const parsed = parseTaskBody(match[4]);
+  if (parsed.blockId) {
+    return { content, blockId: parsed.blockId };
+  }
+
+  const blockId = preferredBlockId ?? generateBlockId();
+  lines[lineNumber] = serializeTaskLine({
+    indent: match[1],
+    bullet: match[2] as "-" | "*",
+    completed: match[3].toLowerCase() === "x",
+    statusChar: match[3],
+    title: parsed.title,
+    priority: parsed.priority,
+    dueDate: parsed.dueDate,
+    dueTime: parsed.dueTime,
+    completedDate: parsed.completedDate,
+    recurrence: parsed.recurrence,
+    labels: parsed.labels,
+    blockId,
+  });
+
+  return { content: lines.join(newline), blockId };
+}
+
+/**
  * Toggles a task's completion status in-place.
  * If completing a recurring task, keeps the completed occurrence with ✅ YYYY-MM-DD
- * and inserts the next occurrence right above it!
+ * (moving any blockId to the new open occurrence so links/reminders follow it!)
+ * and clones its indented description onto the new occurrence.
  */
 export function toggleTaskInContent(
   content: string,
-  lineNumber: number,
-  todayStr: string = getTodayStr()
+  locator: number | TaskLocator,
+  todayStr: string = getTodayStr(),
+  options: { completeChildren?: boolean } = {}
 ): string {
   const newline = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/);
+  const lineNumber = resolveTaskLineNumber(content, locator);
   if (lineNumber < 0 || lineNumber >= lines.length) return content;
 
   const line = lines[lineNumber];
@@ -365,24 +603,12 @@ export function toggleTaskInContent(
   if (!match) return content;
 
   const indent = match[1];
+  const indentLevel = measureIndent(indent);
   const bullet = match[2] as "-" | "*";
   const wasCompleted = match[3].toLowerCase() === "x";
   const parsed = parseTaskBody(match[4]);
 
   if (!wasCompleted) {
-    const completedLine = serializeTaskLine({
-      indent,
-      bullet,
-      completed: true,
-      title: parsed.title,
-      priority: parsed.priority,
-      dueDate: parsed.dueDate,
-      dueTime: parsed.dueTime,
-      completedDate: todayStr,
-      recurrence: parsed.recurrence,
-      labels: parsed.labels,
-    });
-
     if (parsed.recurrence) {
       const nextDue = computeNextDueDate(
         parsed.recurrence,
@@ -390,6 +616,9 @@ export function toggleTaskInContent(
         todayStr
       );
       if (nextDue) {
+        const descEnd = getDescriptionEndLine(lines, lineNumber, indentLevel);
+        const descBlock = lines.slice(lineNumber + 1, descEnd + 1);
+
         const nextOccurrenceLine = serializeTaskLine({
           indent,
           bullet,
@@ -401,13 +630,76 @@ export function toggleTaskInContent(
           completedDate: null,
           recurrence: parsed.recurrence,
           labels: parsed.labels,
+          blockId: parsed.blockId,
         });
-        lines.splice(lineNumber, 1, nextOccurrenceLine, completedLine);
+
+        // Completed occurrence drops the blockId so the active recurring task keeps identity
+        const completedLine = serializeTaskLine({
+          indent,
+          bullet,
+          completed: true,
+          title: parsed.title,
+          priority: parsed.priority,
+          dueDate: parsed.dueDate,
+          dueTime: parsed.dueTime,
+          completedDate: todayStr,
+          recurrence: parsed.recurrence,
+          labels: parsed.labels,
+          blockId: null,
+        });
+
+        lines.splice(
+          lineNumber,
+          1,
+          nextOccurrenceLine,
+          ...descBlock,
+          completedLine
+        );
         return lines.join(newline);
       }
     }
 
-    lines[lineNumber] = completedLine;
+    lines[lineNumber] = serializeTaskLine({
+      indent,
+      bullet,
+      completed: true,
+      title: parsed.title,
+      priority: parsed.priority,
+      dueDate: parsed.dueDate,
+      dueTime: parsed.dueTime,
+      completedDate: todayStr,
+      recurrence: parsed.recurrence,
+      labels: parsed.labels,
+      blockId: parsed.blockId,
+    });
+
+    if (options.completeChildren) {
+      const parsedFile = parseMarkdownFile("tmp.md", lines.join(newline));
+      const parentTask = parsedFile.tasks.find(
+        (t) => t.lineNumber === lineNumber
+      );
+      if (parentTask) {
+        for (let j = lineNumber + 1; j <= parentTask.blockEndLine; j++) {
+          const childMatch = TASK_LINE_REGEX.exec(lines[j]);
+          if (childMatch && childMatch[3].toLowerCase() !== "x") {
+            const cp = parseTaskBody(childMatch[4]);
+            lines[j] = serializeTaskLine({
+              indent: childMatch[1],
+              bullet: childMatch[2] as "-" | "*",
+              completed: true,
+              title: cp.title,
+              priority: cp.priority,
+              dueDate: cp.dueDate,
+              dueTime: cp.dueTime,
+              completedDate: todayStr,
+              recurrence: cp.recurrence,
+              labels: cp.labels,
+              blockId: cp.blockId,
+            });
+          }
+        }
+      }
+    }
   } else {
     lines[lineNumber] = serializeTaskLine({
       indent,
@@ -420,6 +712,7 @@ export function toggleTaskInContent(
       completedDate: null,
       recurrence: parsed.recurrence,
       labels: parsed.labels,
+      blockId: parsed.blockId,
     });
   }
 
@@ -427,24 +720,27 @@ export function toggleTaskInContent(
 }
 
 /**
- * Updates specific fields of a task line in-place.
+ * Updates specific fields (and optional description) of a task in-place.
  */
 export function updateTaskInContent(
   content: string,
-  lineNumber: number,
+  locator: number | TaskLocator,
   updates: Partial<{
     title: string;
+    description: string;
     priority: Priority;
     dueDate: string | null;
     dueTime: string | null;
     recurrence: string | null;
     labels: string[];
     completed: boolean;
+    blockId: string | null;
   }>,
   todayStr: string = getTodayStr()
 ): string {
   const newline = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/);
+  const lineNumber = resolveTaskLineNumber(content, locator);
   if (lineNumber < 0 || lineNumber >= lines.length) return content;
 
   const line = lines[lineNumber];
@@ -452,6 +748,7 @@ export function updateTaskInContent(
   if (!match) return content;
 
   const indent = match[1];
+  const indentLevel = measureIndent(indent);
   const bullet = match[2] as "-" | "*";
   const wasCompleted = match[3].toLowerCase() === "x";
   const parsed = parseTaskBody(match[4]);
@@ -463,6 +760,7 @@ export function updateTaskInContent(
     indent,
     bullet,
     completed,
+    statusChar: completed ? undefined : wasCompleted ? " " : match[3],
     title: updates.title !== undefined ? updates.title : parsed.title,
     priority: updates.priority !== undefined ? updates.priority : parsed.priority,
     dueDate: updates.dueDate !== undefined ? updates.dueDate : parsed.dueDate,
@@ -471,19 +769,28 @@ export function updateTaskInContent(
     recurrence:
       updates.recurrence !== undefined ? updates.recurrence : parsed.recurrence,
     labels: updates.labels !== undefined ? updates.labels : parsed.labels,
+    blockId: updates.blockId !== undefined ? updates.blockId : parsed.blockId,
   });
+
+  if (updates.description !== undefined) {
+    const descEnd = getDescriptionEndLine(lines, lineNumber, indentLevel);
+    const oldDescCount = descEnd - lineNumber;
+    const newDescLines = formatDescriptionLines(updates.description, indent);
+    lines.splice(lineNumber + 1, oldDescCount, ...newDescLines);
+  }
 
   return lines.join(newline);
 }
 
 /**
- * Deletes a task line (and its indented child lines) from file content.
+ * Deletes a task line (and its indented description + child lines) from file content.
  */
 export function deleteTaskInContent(
   content: string,
-  lineNumber: number
+  locator: number | TaskLocator
 ): string {
   const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lineNumber = resolveTaskLineNumber(content, locator);
   const parsed = parseMarkdownFile("tmp.md", content);
   const task = parsed.tasks.find((t) => t.lineNumber === lineNumber);
   if (!task) return content;
@@ -495,19 +802,127 @@ export function deleteTaskInContent(
 }
 
 /**
- * Appends a task line to a Markdown file, optionally under a named heading/section.
+ * Extracts a task block (task line + indented description + subtasks) as raw lines.
+ */
+export function extractTaskBlockLines(
+  content: string,
+  locator: number | TaskLocator
+): string[] | null {
+  const lineNumber = resolveTaskLineNumber(content, locator);
+  const parsed = parseMarkdownFile("tmp.md", content);
+  const task = parsed.tasks.find((t) => t.lineNumber === lineNumber);
+  if (!task) return null;
+  const lines = content.split(/\r?\n/);
+  return lines.slice(task.lineNumber, task.blockEndLine + 1);
+}
+
+/**
+ * Duplicates a task block directly below the original block (stripping any `^tf-` blockId from the clone).
+ */
+export function duplicateTaskInContent(
+  content: string,
+  locator: number | TaskLocator
+): string {
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lineNumber = resolveTaskLineNumber(content, locator);
+  const parsed = parseMarkdownFile("tmp.md", content);
+  const task = parsed.tasks.find((t) => t.lineNumber === lineNumber);
+  if (!task) return content;
+
+  const lines = content.split(/\r?\n/);
+  const block = lines
+    .slice(task.lineNumber, task.blockEndLine + 1)
+    .map((l) => l.replace(BLOCK_ID_REGEX, ""));
+
+  lines.splice(task.blockEndLine + 1, 0, ...block);
+  return lines.join(newline);
+}
+
+/**
+ * Appends a subtask line directly under a parent task (after its description & existing subtasks).
+ */
+export function addSubtaskToContent(
+  content: string,
+  parentLocator: number | TaskLocator,
+  subtaskLineBody: string
+): string {
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lineNumber = resolveTaskLineNumber(content, parentLocator);
+  const parsed = parseMarkdownFile("tmp.md", content);
+  const parent = parsed.tasks.find((t) => t.lineNumber === lineNumber);
+  if (!parent) return content;
+
+  const lines = content.split(/\r?\n/);
+  const childIndent = `${parent.indent}  `;
+  const trimmedSub = subtaskLineBody.trimStart();
+  const formatted = TASK_LINE_REGEX.test(trimmedSub)
+    ? `${childIndent}${trimmedSub}`
+    : `${childIndent}- [ ] ${trimmedSub}`;
+
+  lines.splice(parent.blockEndLine + 1, 0, formatted);
+  return lines.join(newline);
+}
+
+/**
+ * Indents (+2 spaces) or outdents (-2 spaces / 1 tab) a task and its entire subtree.
+ */
+export function changeTaskIndentInContent(
+  content: string,
+  locator: number | TaskLocator,
+  direction: "indent" | "outdent"
+): string {
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lineNumber = resolveTaskLineNumber(content, locator);
+  const parsed = parseMarkdownFile("tmp.md", content);
+  const task = parsed.tasks.find((t) => t.lineNumber === lineNumber);
+  if (!task) return content;
+
+  const lines = content.split(/\r?\n/);
+  if (direction === "indent") {
+    // Only indent if there is a previous task in the same section to become its parent
+    const prevTask = parsed.tasks
+      .filter(
+        (t) =>
+          t.lineNumber < task.lineNumber &&
+          t.section === task.section &&
+          t.indentLevel <= task.indentLevel
+      )
+      .pop();
+    if (!prevTask) return content;
+
+    for (let i = task.lineNumber; i <= task.blockEndLine; i++) {
+      lines[i] = `  ${lines[i]}`;
+    }
+  } else {
+    if (task.indentLevel === 0) return content;
+    for (let i = task.lineNumber; i <= task.blockEndLine; i++) {
+      if (lines[i].startsWith("\t")) {
+        lines[i] = lines[i].slice(1);
+      } else if (lines[i].startsWith("  ")) {
+        lines[i] = lines[i].slice(2);
+      } else if (lines[i].startsWith(" ")) {
+        lines[i] = lines[i].slice(1);
+      }
+    }
+  }
+
+  return lines.join(newline);
+}
+
+/**
+ * Appends a task line (or multi-line block) to a Markdown file, optionally under a named heading/section.
  * If sectionName is provided and not found, creates `## <sectionName>` at the end.
  */
 export function appendTaskToContent(
   content: string,
-  taskLine: string,
+  taskBlock: string,
   sectionName: string | null = null
 ): string {
   const newline = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.length === 0 ? [] : content.split(/\r?\n/);
+  const blockLines = taskBlock.split(/\r?\n/);
 
   if (!sectionName || sectionName === "No Section") {
-    // Insert before the first heading if headings exist, or at end of file if no headings
     const parsed = parseMarkdownFile("tmp.md", content);
     const firstHeading = parsed.sections.find((s) => s.headingLine !== null);
     if (firstHeading && firstHeading.headingLine !== null) {
@@ -515,14 +930,13 @@ export function appendTaskToContent(
       while (insertAt > 0 && lines[insertAt - 1].trim() === "") {
         insertAt--;
       }
-      lines.splice(insertAt, 0, taskLine);
+      lines.splice(insertAt, 0, ...blockLines);
       return lines.join(newline);
     }
     if (lines.length > 0 && lines[lines.length - 1].trim() === "") {
-      lines[lines.length - 1] = taskLine;
-      lines.push("");
+      lines.splice(lines.length - 1, 1, ...blockLines, "");
     } else {
-      lines.push(taskLine);
+      lines.push(...blockLines);
     }
     return lines.join(newline);
   }
@@ -535,11 +949,10 @@ export function appendTaskToContent(
   );
 
   if (targetSectionIdx === -1) {
-    // Append new section heading + task
     if (lines.length > 0 && lines[lines.length - 1].trim() !== "") {
       lines.push("");
     }
-    lines.push(`## ${sectionName}`, taskLine);
+    lines.push(`## ${sectionName}`, ...blockLines);
     return lines.join(newline);
   }
 
@@ -550,22 +963,26 @@ export function appendTaskToContent(
       ? nextSection.headingLine
       : lines.length;
 
-  while (insertAt > (targetSection.headingLine ?? 0) + 1 && lines[insertAt - 1].trim() === "") {
+  while (
+    insertAt > (targetSection.headingLine ?? 0) + 1 &&
+    lines[insertAt - 1].trim() === ""
+  ) {
     insertAt--;
   }
-  lines.splice(insertAt, 0, taskLine);
+  lines.splice(insertAt, 0, ...blockLines);
   return lines.join(newline);
 }
 
 /**
- * Moves a task (and its indented subtasks) to a target section in the same file.
+ * Moves a task (and its description + indented subtasks) to a target section in the same file.
  */
 export function moveTaskToSectionInContent(
   content: string,
-  lineNumber: number,
+  locator: number | TaskLocator,
   targetSectionName: string | null
 ): string {
   const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const lineNumber = resolveTaskLineNumber(content, locator);
   const parsed = parseMarkdownFile("tmp.md", content);
   const task = parsed.tasks.find((t) => t.lineNumber === lineNumber);
   if (!task) return content;
@@ -580,6 +997,54 @@ export function moveTaskToSectionInContent(
     blockLines.join(newline),
     targetSectionName
   );
+}
+
+/**
+ * Reorders a task block before or after a target task inside the same Markdown file.
+ * Automatically normalizes indentation to match the target task's indentation & section.
+ */
+export function reorderTaskInContent(
+  content: string,
+  sourceLocator: number | TaskLocator,
+  targetLocator: number | TaskLocator,
+  position: "before" | "after"
+): string {
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const parsed = parseMarkdownFile("tmp.md", content);
+  const sourceLine = resolveTaskLineNumber(content, sourceLocator);
+  const targetLine = resolveTaskLineNumber(content, targetLocator);
+
+  const sourceTask = parsed.tasks.find((t) => t.lineNumber === sourceLine);
+  const targetTask = parsed.tasks.find((t) => t.lineNumber === targetLine);
+  if (!sourceTask || !targetTask) return content;
+
+  // Prevent dropping a parent onto one of its own descendants
+  if (
+    targetTask.lineNumber >= sourceTask.lineNumber &&
+    targetTask.lineNumber <= sourceTask.blockEndLine
+  ) {
+    return content;
+  }
+
+  const lines = content.split(/\r?\n/);
+  const sourceCount = sourceTask.blockEndLine - sourceTask.lineNumber + 1;
+  const rawBlock = lines.splice(sourceTask.lineNumber, sourceCount);
+
+  // Re-adjust leading indent of source block if moving to a different indent level
+  const adjustedBlock = rawBlock.map((l) => {
+    const stripped = l.slice(sourceTask.indent.length);
+    return `${targetTask.indent}${stripped}`;
+  });
+
+  // Find target's new position after removal
+  const targetShift =
+    targetTask.lineNumber > sourceTask.lineNumber ? -sourceCount : 0;
+  const newTargetStart = targetTask.lineNumber + targetShift;
+  const newTargetEnd = targetTask.blockEndLine + targetShift;
+
+  const insertAt = position === "before" ? newTargetStart : newTargetEnd + 1;
+  lines.splice(insertAt, 0, ...adjustedBlock);
+  return lines.join(newline);
 }
 
 /**

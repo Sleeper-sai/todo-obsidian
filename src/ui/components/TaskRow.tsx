@@ -2,10 +2,20 @@ import React, { useState } from "react";
 import {
   Calendar,
   Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
   Edit3,
   FileText,
   Flag,
   Folder,
+  FolderInput,
+  GripVertical,
+  IndentDecrease,
+  IndentIncrease,
+  Link2,
+  ListPlus,
+  MoreHorizontal,
   Repeat,
   Trash2,
 } from "lucide-react";
@@ -15,26 +25,52 @@ import {
   getDateBadgeStatus,
   getTodayStr,
 } from "../../core/dateUtils";
-import { Priority, TaskItem } from "../../types";
+import { Priority, ProjectInfo, TaskItem } from "../../types";
 
-interface TaskRowProps {
+export interface TaskRowProps {
   task: TaskItem;
   projectName?: string;
   showProjectBadge?: boolean;
   confirmBeforeDelete?: boolean;
+  projects?: ProjectInfo[];
+  inboxFile?: string;
+  selected?: boolean;
+  selectionMode?: boolean;
+  subtaskCount?: { total: number; done: number };
+  isCollapsed?: boolean;
+  isDragging?: boolean;
+  onToggleCollapse?: (taskId: string) => void;
+  onToggleSelect?: (task: TaskItem, shiftKey: boolean) => void;
+  onOpenDetail?: (task: TaskItem) => void;
   onToggle: (task: TaskItem) => Promise<void>;
   onUpdate: (
     task: TaskItem,
     updates: Partial<{
       title: string;
+      description: string;
       priority: Priority;
       dueDate: string | null;
+      dueTime: string | null;
       recurrence: string | null;
       labels: string[];
     }>
   ) => Promise<void>;
   onDelete: (task: TaskItem) => Promise<void>;
   onOpenNote: (task: TaskItem) => Promise<void>;
+  onDuplicate?: (task: TaskItem) => Promise<void>;
+  onAddSubtask?: (parentTask: TaskItem, title: string) => Promise<void>;
+  onChangeIndent?: (
+    task: TaskItem,
+    direction: "indent" | "outdent"
+  ) => Promise<void>;
+  onMoveToProject?: (task: TaskItem, targetFilePath: string) => Promise<void>;
+  onCopyLink?: (task: TaskItem, format?: "wikilink" | "uri") => Promise<void>;
+  onDragStartTask?: (task: TaskItem) => void;
+  onDragEndTask?: () => void;
+  onDropOnTask?: (
+    targetTask: TaskItem,
+    position: "before" | "after"
+  ) => Promise<void>;
   onSelectLabel?: (label: string) => void;
   onSelectProject?: (filePath: string) => void;
 }
@@ -44,20 +80,46 @@ export const TaskRow: React.FC<TaskRowProps> = ({
   projectName,
   showProjectBadge = true,
   confirmBeforeDelete = true,
+  projects = [],
+  inboxFile = "Inbox.md",
+  selected = false,
+  selectionMode = false,
+  subtaskCount,
+  isCollapsed = false,
+  isDragging = false,
+  onToggleCollapse,
+  onToggleSelect,
+  onOpenDetail,
   onToggle,
   onUpdate,
   onDelete,
   onOpenNote,
+  onDuplicate,
+  onAddSubtask,
+  onChangeIndent,
+  onMoveToProject,
+  onCopyLink,
+  onDragStartTask,
+  onDragEndTask,
+  onDropOnTask,
   onSelectLabel,
   onSelectProject,
 }) => {
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
+  const [draftDescription, setDraftDescription] = useState(
+    task.description ?? ""
+  );
   const [draftDate, setDraftDate] = useState(task.dueDate ?? "");
   const [draftPriority, setDraftPriority] = useState<Priority>(task.priority);
   const [draftRecurrence, setDraftRecurrence] = useState(task.recurrence ?? "");
   const [draftLabels, setDraftLabels] = useState(task.labels.join(", "));
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [addingSubtask, setAddingSubtask] = useState(false);
+  const [subtaskTitle, setSubtaskTitle] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [dropPos, setDropPos] = useState<"before" | "after" | null>(null);
 
   const today = getTodayStr();
   const dateStatus = task.completed
@@ -66,11 +128,13 @@ export const TaskRow: React.FC<TaskRowProps> = ({
 
   const startEdit = () => {
     setDraftTitle(task.title);
+    setDraftDescription(task.description ?? "");
     setDraftDate(task.dueDate ?? "");
     setDraftPriority(task.priority);
     setDraftRecurrence(task.recurrence ?? "");
     setDraftLabels(task.labels.join(", "));
     setEditing(true);
+    setMenuOpen(false);
   };
 
   const saveEdit = async (e: React.FormEvent) => {
@@ -85,6 +149,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
 
     await onUpdate(task, {
       title: cleanedTitle,
+      description: draftDescription,
       dueDate: draftDate || null,
       priority: draftPriority,
       recurrence: draftRecurrence.trim() || null,
@@ -99,7 +164,17 @@ export const TaskRow: React.FC<TaskRowProps> = ({
       window.setTimeout(() => setConfirmingDelete(false), 3000);
       return;
     }
+    setMenuOpen(false);
     await onDelete(task);
+  };
+
+  const submitSubtask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = subtaskTitle.trim();
+    if (!cleaned || !onAddSubtask) return;
+    setSubtaskTitle("");
+    setAddingSubtask(false);
+    await onAddSubtask(task, cleaned);
   };
 
   if (editing) {
@@ -111,6 +186,13 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           value={draftTitle}
           onChange={(e) => setDraftTitle(e.target.value)}
           autoFocus
+        />
+        <textarea
+          className="tf-composer-desc-input"
+          rows={2}
+          placeholder="Description (saved as indented Markdown lines)"
+          value={draftDescription}
+          onChange={(e) => setDraftDescription(e.target.value)}
         />
         <div className="tf-edit-grid">
           <label className="tf-edit-field">
@@ -170,138 +252,450 @@ export const TaskRow: React.FC<TaskRowProps> = ({
     );
   }
 
-  const indentPx = Math.min(task.indentLevel, 6) * 14;
+  const indentPx = Math.min(task.indentLevel, 6) * 18;
+  const hasSubtasks = (subtaskCount?.total ?? 0) > 0;
+  const firstDescLine = task.description
+    ? task.description.split(/\r?\n/)[0].trim()
+    : "";
 
   return (
-    <div
-      className={`tf-task-row ${task.completed ? "is-completed" : ""}`}
-      style={{ marginLeft: indentPx > 0 ? `${indentPx}px` : undefined }}
-    >
-      <button
-        type="button"
-        className={`tf-checkbox is-p${task.priority} ${
-          task.completed ? "is-checked" : ""
-        }`}
-        onClick={() => void onToggle(task)}
-        aria-label={task.completed ? "Mark incomplete" : "Complete task"}
+    <div className="tf-task-row-wrapper">
+      <div
+        className={`tf-task-row ${task.completed ? "is-completed" : ""} ${
+          selected ? "is-selected" : ""
+        } ${isDragging ? "is-dragging" : ""} ${
+          dropPos === "before" ? "is-drop-before" : ""
+        } ${dropPos === "after" ? "is-drop-after" : ""}`}
+        style={{ marginLeft: indentPx > 0 ? `${indentPx}px` : undefined }}
+        draggable={Boolean(onDragStartTask)}
+        onDragStart={(e) => {
+          if (!onDragStartTask) return;
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", task.id);
+          onDragStartTask(task);
+        }}
+        onDragEnd={() => {
+          setDropPos(null);
+          onDragEndTask?.();
+        }}
+        onDragOver={(e) => {
+          if (!onDropOnTask) return;
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          const pos =
+            e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+          if (dropPos !== pos) setDropPos(pos);
+        }}
+        onDragLeave={() => {
+          if (dropPos !== null) setDropPos(null);
+        }}
+        onDrop={(e) => {
+          if (!onDropOnTask) return;
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          const pos =
+            e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+          setDropPos(null);
+          void onDropOnTask(task, pos);
+        }}
       >
-        <Check size={12} strokeWidth={3} className="tf-checkbox-tick" />
-      </button>
-
-      <div className="tf-task-content" onDoubleClick={startEdit}>
-        <div className="tf-task-title">{task.title}</div>
-
-        {(task.dueDate ||
-          task.recurrence ||
-          task.labels.length > 0 ||
-          (showProjectBadge && projectName)) && (
-          <div className="tf-task-meta">
-            {task.dueDate && (
-              <span className={`tf-meta-date is-${dateStatus}`}>
-                <Calendar size={12} />
-                <span>
-                  {formatHumanDate(task.dueDate, today)}
-                  {task.dueTime ? ` ${task.dueTime}` : ""}
-                </span>
-              </span>
-            )}
-
-            {task.recurrence && (
-              <span className="tf-meta-recurrence" title={task.recurrence}>
-                <Repeat size={11} />
-                <span>{task.recurrence}</span>
-              </span>
-            )}
-
-            {task.labels.map((label) => (
-              <button
-                key={label}
-                type="button"
-                className="tf-meta-label"
-                onClick={() => onSelectLabel?.(label)}
-              >
-                #{label}
-              </button>
-            ))}
-
-            {showProjectBadge && projectName && (
-              <button
-                type="button"
-                className="tf-meta-project"
-                onClick={() => onSelectProject?.(task.filePath)}
-              >
-                <Folder size={11} />
-                <span>
-                  {projectName}
-                  {task.section ? ` / ${task.section}` : ""}
-                </span>
-              </button>
-            )}
-          </div>
+        {onDragStartTask && (
+          <span
+            className="tf-drag-handle"
+            title="Drag to reorder or move to project"
+            aria-hidden="true"
+          >
+            <GripVertical size={13} />
+          </span>
         )}
-      </div>
 
-      <div className="tf-task-actions">
-        {!task.completed && (
-          <>
+        {onToggleSelect && (
+          <button
+            type="button"
+            className={`tf-select-box ${
+              selected || selectionMode ? "is-visible" : ""
+            } ${selected ? "is-checked" : ""}`}
+            aria-label={selected ? "Deselect task" : "Select task"}
+            title="Select task (Shift+Click for range)"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSelect(task, e.shiftKey);
+            }}
+          >
+            {selected && <Check size={10} strokeWidth={3} />}
+          </button>
+        )}
+
+        {hasSubtasks && onToggleCollapse ? (
+          <button
+            type="button"
+            className="tf-collapse-btn"
+            aria-label={isCollapsed ? "Expand subtasks" : "Collapse subtasks"}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleCollapse(task.id);
+            }}
+          >
+            {isCollapsed ? (
+              <ChevronRight size={14} />
+            ) : (
+              <ChevronDown size={14} />
+            )}
+          </button>
+        ) : null}
+
+        <button
+          type="button"
+          className={`tf-checkbox is-p${task.priority} ${
+            task.completed ? "is-checked" : ""
+          }`}
+          onClick={(e) => {
+            e.stopPropagation();
+            void onToggle(task);
+          }}
+          aria-label={task.completed ? "Mark incomplete" : "Complete task"}
+        >
+          <Check size={12} strokeWidth={3} className="tf-checkbox-tick" />
+        </button>
+
+        <div
+          className="tf-task-content"
+          onClick={() => {
+            if (onOpenDetail) {
+              onOpenDetail(task);
+            }
+          }}
+          onDoubleClick={() => {
+            if (!onOpenDetail) startEdit();
+          }}
+        >
+          <div className="tf-task-title">{task.title}</div>
+
+          {firstDescLine && (
+            <div className="tf-task-description-preview">{firstDescLine}</div>
+          )}
+
+          {(task.dueDate ||
+            task.recurrence ||
+            task.labels.length > 0 ||
+            hasSubtasks ||
+            (showProjectBadge && projectName)) && (
+            <div className="tf-task-meta">
+              {task.dueDate && (
+                <span className={`tf-meta-date is-${dateStatus}`}>
+                  <Calendar size={12} />
+                  <span>
+                    {formatHumanDate(task.dueDate, today)}
+                    {task.dueTime ? ` ${task.dueTime}` : ""}
+                  </span>
+                </span>
+              )}
+
+              {task.recurrence && (
+                <span className="tf-meta-recurrence" title={task.recurrence}>
+                  <Repeat size={11} />
+                  <span>{task.recurrence}</span>
+                </span>
+              )}
+
+              {hasSubtasks && subtaskCount && (
+                <span
+                  className="tf-meta-subtasks"
+                  title={`${subtaskCount.done} of ${subtaskCount.total} subtasks completed`}
+                >
+                  ↳ {subtaskCount.done}/{subtaskCount.total}
+                </span>
+              )}
+
+              {task.labels.map((label) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="tf-meta-label"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectLabel?.(label);
+                  }}
+                >
+                  #{label}
+                </button>
+              ))}
+
+              {showProjectBadge && projectName && (
+                <button
+                  key={task.filePath}
+                  type="button"
+                  className="tf-meta-project"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectProject?.(task.filePath);
+                  }}
+                >
+                  <Folder size={11} />
+                  <span>
+                    {projectName}
+                    {task.section ? ` / ${task.section}` : ""}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div
+          className={`tf-task-actions ${menuOpen ? "is-menu-open" : ""}`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {!task.completed && (
+            <>
+              <button
+                type="button"
+                className="tf-action-btn"
+                title="Schedule Today"
+                onClick={() => void onUpdate(task, { dueDate: today })}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                className="tf-action-btn"
+                title="Schedule Tomorrow"
+                onClick={() =>
+                  void onUpdate(task, { dueDate: addDays(today, 1) })
+                }
+              >
+                Tmrw
+              </button>
+              <button
+                type="button"
+                className="tf-action-btn"
+                title="Cycle priority (P1-P4)"
+                onClick={() => {
+                  const next = ((task.priority % 4) + 1) as Priority;
+                  void onUpdate(task, { priority: next });
+                }}
+              >
+                <Flag size={13} />
+              </button>
+            </>
+          )}
+          {onAddSubtask && !task.completed && (
             <button
               type="button"
               className="tf-action-btn"
-              title="Schedule Today"
-              onClick={() => void onUpdate(task, { dueDate: today })}
+              title="Add subtask"
+              onClick={() => setAddingSubtask((prev) => !prev)}
             >
-              Today
+              <ListPlus size={13} />
             </button>
+          )}
+          <button
+            type="button"
+            className="tf-action-btn"
+            title="Edit inline"
+            onClick={startEdit}
+          >
+            <Edit3 size={13} />
+          </button>
+          <button
+            type="button"
+            className="tf-action-btn"
+            title={`Open ${task.filePath}:${task.lineNumber + 1}`}
+            onClick={() => void onOpenNote(task)}
+          >
+            <FileText size={13} />
+          </button>
+          <button
+            type="button"
+            className={`tf-action-btn is-danger ${
+              confirmingDelete ? "is-confirming" : ""
+            }`}
+            title={confirmingDelete ? "Click again to delete" : "Delete task"}
+            onClick={() => void handleDeleteClick()}
+          >
+            <Trash2 size={13} />
+          </button>
+
+          <div className="tf-task-more-wrap">
             <button
               type="button"
               className="tf-action-btn"
-              title="Schedule Tomorrow"
-              onClick={() =>
-                void onUpdate(task, { dueDate: addDays(today, 1) })
-              }
-            >
-              Tmrw
-            </button>
-            <button
-              type="button"
-              className="tf-action-btn"
-              title="Cycle priority (P1-P4)"
+              title="More task actions"
+              aria-expanded={menuOpen}
               onClick={() => {
-                const next = ((task.priority % 4) + 1) as Priority;
-                void onUpdate(task, { priority: next });
+                setMenuOpen((prev) => !prev);
+                setMoveOpen(false);
               }}
             >
-              <Flag size={13} />
+              <MoreHorizontal size={14} />
             </button>
-          </>
-        )}
-        <button
-          type="button"
-          className="tf-action-btn"
-          title="Edit task"
-          onClick={startEdit}
-        >
-          <Edit3 size={13} />
-        </button>
-        <button
-          type="button"
-          className="tf-action-btn"
-          title={`Open ${task.filePath}:${task.lineNumber + 1}`}
-          onClick={() => void onOpenNote(task)}
-        >
-          <FileText size={13} />
-        </button>
-        <button
-          type="button"
-          className={`tf-action-btn is-danger ${
-            confirmingDelete ? "is-confirming" : ""
-          }`}
-          title={confirmingDelete ? "Click again to delete" : "Delete task"}
-          onClick={() => void handleDeleteClick()}
-        >
-          <Trash2 size={13} />
-        </button>
+
+            {menuOpen && (
+              <div className="tf-task-menu">
+                {onOpenDetail && (
+                  <button
+                    type="button"
+                    className="tf-task-menu-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenDetail(task);
+                    }}
+                  >
+                    <Edit3 size={13} />
+                    <span>Open details</span>
+                  </button>
+                )}
+                {onChangeIndent && (
+                  <>
+                    <button
+                      type="button"
+                      className="tf-task-menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void onChangeIndent(task, "indent");
+                      }}
+                    >
+                      <IndentIncrease size={13} />
+                      <span>Indent (make subtask)</span>
+                    </button>
+                    {task.indentLevel > 0 && (
+                      <button
+                        type="button"
+                        className="tf-task-menu-item"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void onChangeIndent(task, "outdent");
+                        }}
+                      >
+                        <IndentDecrease size={13} />
+                        <span>Outdent</span>
+                      </button>
+                    )}
+                  </>
+                )}
+                {onDuplicate && (
+                  <button
+                    type="button"
+                    className="tf-task-menu-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void onDuplicate(task);
+                    }}
+                  >
+                    <Copy size={13} />
+                    <span>Duplicate task</span>
+                  </button>
+                )}
+                {onCopyLink && (
+                  <>
+                    <button
+                      type="button"
+                      className="tf-task-menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void onCopyLink(task, "wikilink");
+                      }}
+                    >
+                      <Link2 size={13} />
+                      <span>Copy [[wikilink]]</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="tf-task-menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void onCopyLink(task, "uri");
+                      }}
+                    >
+                      <Link2 size={13} />
+                      <span>Copy obsidian:// URI</span>
+                    </button>
+                  </>
+                )}
+                {onMoveToProject && (
+                  <div className="tf-task-menu-move">
+                    <button
+                      type="button"
+                      className="tf-task-menu-item"
+                      onClick={() => setMoveOpen((prev) => !prev)}
+                    >
+                      <FolderInput size={13} />
+                      <span>Move to project →</span>
+                    </button>
+                    {moveOpen && (
+                      <div className="tf-task-submenu">
+                        <button
+                          type="button"
+                          className="tf-task-menu-item"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setMoveOpen(false);
+                            void onMoveToProject(task, inboxFile);
+                          }}
+                        >
+                          Inbox
+                        </button>
+                        {projects
+                          .filter((p) => p.filePath !== inboxFile)
+                          .map((p) => (
+                            <button
+                              key={p.filePath}
+                              type="button"
+                              className="tf-task-menu-item"
+                              onClick={() => {
+                                setMenuOpen(false);
+                                setMoveOpen(false);
+                                void onMoveToProject(task, p.filePath);
+                              }}
+                            >
+                              {p.name}
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
+
+      {addingSubtask && (
+        <form
+          className="tf-inline-subtask-form"
+          style={{ marginLeft: `${Math.min(task.indentLevel + 1, 6) * 18}px` }}
+          onSubmit={(e) => void submitSubtask(e)}
+        >
+          <input
+            type="text"
+            className="tf-inline-subtask-input"
+            placeholder="Subtask title..."
+            value={subtaskTitle}
+            onChange={(e) => setSubtaskTitle(e.target.value)}
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setAddingSubtask(false);
+                setSubtaskTitle("");
+              }
+            }}
+          />
+          <button type="submit" className="tf-btn-primary tf-btn-xs">
+            Add
+          </button>
+          <button
+            type="button"
+            className="tf-btn-secondary tf-btn-xs"
+            onClick={() => {
+              setAddingSubtask(false);
+              setSubtaskTitle("");
+            }}
+          >
+            Cancel
+          </button>
+        </form>
+      )}
     </div>
   );
 };

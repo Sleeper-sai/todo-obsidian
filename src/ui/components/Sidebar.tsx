@@ -30,11 +30,14 @@ interface SidebarProps {
   weekStartsOnMonday: boolean;
   activeView: ViewType;
   searchQuery: string;
+  inboxFile?: string;
+  isDraggingTask?: boolean;
   onSearchChange: (q: string) => void;
   onSelectDate: (dateStr: string | null) => void;
   onSelectView: (view: ViewType) => void;
   onOpenQuickAdd: () => void;
   onCreateProject: (name: string, mode: ProjectDisplayMode) => Promise<void>;
+  onDropTaskToFile?: (targetFilePath: string) => Promise<void>;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -46,16 +49,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
   weekStartsOnMonday,
   activeView,
   searchQuery,
+  inboxFile = "Inbox.md",
+  isDraggingTask = false,
   onSearchChange,
   onSelectDate,
   onSelectView,
   onOpenQuickAdd,
   onCreateProject,
+  onDropTaskToFile,
 }) => {
   const [creatingProject, setCreatingProject] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectMode, setNewProjectMode] =
     useState<ProjectDisplayMode>("list");
+  const [dragOverFile, setDragOverFile] = useState<string | null>(null);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,8 +102,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <nav className="tf-nav-group">
         <button
           type="button"
-          className={`tf-nav-item ${activeView.kind === "inbox" ? "is-active" : ""}`}
+          className={`tf-nav-item ${
+            activeView.kind === "inbox" ? "is-active" : ""
+          } ${dragOverFile === inboxFile ? "is-drop-target" : ""}`}
           onClick={() => onSelectView({ kind: "inbox" })}
+          onDragOver={(e) => {
+            if (!isDraggingTask || !onDropTaskToFile) return;
+            e.preventDefault();
+            if (dragOverFile !== inboxFile) setDragOverFile(inboxFile);
+          }}
+          onDragLeave={() => {
+            if (dragOverFile === inboxFile) setDragOverFile(null);
+          }}
+          onDrop={(e) => {
+            if (!isDraggingTask || !onDropTaskToFile) return;
+            e.preventDefault();
+            setDragOverFile(null);
+            void onDropTaskToFile(inboxFile);
+          }}
         >
           <Inbox size={16} className="tf-nav-icon is-inbox" />
           <span className="tf-nav-label">Inbox</span>
@@ -211,14 +234,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
               const isActive =
                 activeView.kind === "project" &&
                 activeView.filePath === proj.filePath;
+              const isDropTarget = dragOverFile === proj.filePath;
               return (
                 <button
                   key={proj.filePath}
                   type="button"
-                  className={`tf-nav-item ${isActive ? "is-active" : ""}`}
+                  className={`tf-nav-item ${isActive ? "is-active" : ""} ${
+                    isDropTarget ? "is-drop-target" : ""
+                  }`}
                   onClick={() =>
                     onSelectView({ kind: "project", filePath: proj.filePath })
                   }
+                  onDragOver={(e) => {
+                    if (!isDraggingTask || !onDropTaskToFile) return;
+                    e.preventDefault();
+                    if (dragOverFile !== proj.filePath) {
+                      setDragOverFile(proj.filePath);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverFile === proj.filePath) setDragOverFile(null);
+                  }}
+                  onDrop={(e) => {
+                    if (!isDraggingTask || !onDropTaskToFile) return;
+                    e.preventDefault();
+                    setDragOverFile(null);
+                    void onDropTaskToFile(proj.filePath);
+                  }}
                 >
                   {proj.defaultDisplayMode === "board" ? (
                     <LayoutGrid size={15} className="tf-nav-icon is-project" />
