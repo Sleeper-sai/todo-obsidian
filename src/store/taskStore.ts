@@ -320,11 +320,13 @@ export class TaskStore {
     if (!projectQuery) return inboxPath;
 
     const q = projectQuery.toLowerCase();
+    const qNorm = q.replace(/-/g, " ");
     if (q === "inbox") return inboxPath;
 
     const match = this.snapshot.projects.find(
       (p) =>
         p.name.toLowerCase() === q ||
+        p.name.replace(/-/g, " ").toLowerCase() === qNorm ||
         p.filePath.toLowerCase().endsWith(`/${q}.md`) ||
         p.filePath.toLowerCase() === `${q}.md`
     );
@@ -385,6 +387,9 @@ export class TaskStore {
     description?: string;
     dueDate?: string | null;
     dueTime?: string | null;
+    deadline?: string | null;
+    durationMinutes?: number | null;
+    reminder?: string | null;
     priority?: Priority;
     labels?: string[];
     recurrence?: string | null;
@@ -402,6 +407,9 @@ export class TaskStore {
       priority: params.priority ?? 4,
       dueDate: params.dueDate ?? null,
       dueTime: params.dueTime ?? null,
+      deadline: params.deadline ?? null,
+      durationMinutes: params.durationMinutes ?? null,
+      reminder: params.reminder ?? null,
       recurrence: params.recurrence ?? null,
       labels: params.labels ?? [],
     });
@@ -451,6 +459,9 @@ export class TaskStore {
       priority: Priority;
       dueDate: string | null;
       dueTime: string | null;
+      deadline: string | null;
+      durationMinutes: number | null;
+      reminder: string | null;
       recurrence: string | null;
       labels: string[];
       completed: boolean;

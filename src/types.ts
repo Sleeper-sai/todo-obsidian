@@ -117,6 +117,12 @@ export interface TaskItem {
   dueDate: string | null;
   /** Optional due time in HH:mm format */
   dueTime: string | null;
+  /** Optional hard deadline in YYYY-MM-DD format (separate from scheduled dueDate) */
+  deadline: string | null;
+  /** Optional planned duration in minutes (e.g. 45 -> ⏱ 45m) */
+  durationMinutes: number | null;
+  /** Optional reminder: relative offset ("-30m"), time ("09:00"), or "YYYY-MM-DD HH:mm" */
+  reminder: string | null;
   /** Completion date in YYYY-MM-DD format */
   completedDate: string | null;
   /** Recurrence rule string (e.g. "every day", "every 2 weeks") */
@@ -150,15 +156,38 @@ export interface ProjectInfo {
   defaultDisplayMode: ProjectDisplayMode;
 }
 
+export type QuickAddTokenKind =
+  | "date"
+  | "time"
+  | "priority"
+  | "project"
+  | "section"
+  | "label"
+  | "recurrence"
+  | "duration"
+  | "reminder"
+  | "deadline";
+
+export interface QuickAddTokenSpan {
+  start: number;
+  end: number;
+  kind: QuickAddTokenKind;
+  text: string;
+}
+
 export interface ParsedQuickAdd {
   title: string;
   dueDate: string | null;
   dueTime: string | null;
+  deadline: string | null;
+  durationMinutes: number | null;
+  reminder: string | null;
   priority: Priority;
   labels: string[];
   projectQuery: string | null;
   sectionQuery: string | null;
   recurrence: string | null;
+  tokens: QuickAddTokenSpan[];
 }
 
 export interface TaskflowSettings {

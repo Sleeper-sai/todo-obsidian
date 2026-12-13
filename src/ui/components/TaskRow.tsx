@@ -1,9 +1,11 @@
 import React, { useState } from "react";
 import {
+  Bell,
   Calendar,
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
   Copy,
   Edit3,
   FileText,
@@ -17,15 +19,18 @@ import {
   ListPlus,
   MoreHorizontal,
   Repeat,
+  Target,
   Trash2,
 } from "lucide-react";
 import {
   addDays,
+  formatDuration,
   formatHumanDate,
   getDateBadgeStatus,
   getTodayStr,
 } from "../../core/dateUtils";
 import { Priority, ProjectInfo, TaskItem } from "../../types";
+import { DatePickerPopover } from "./DatePickerPopover";
 
 export interface TaskRowProps {
   task: TaskItem;
@@ -39,6 +44,7 @@ export interface TaskRowProps {
   subtaskCount?: { total: number; done: number };
   isCollapsed?: boolean;
   isDragging?: boolean;
+  weekStartsOnMonday?: boolean;
   onToggleCollapse?: (taskId: string) => void;
   onToggleSelect?: (task: TaskItem, shiftKey: boolean) => void;
   onOpenDetail?: (task: TaskItem) => void;
@@ -51,6 +57,9 @@ export interface TaskRowProps {
       priority: Priority;
       dueDate: string | null;
       dueTime: string | null;
+      deadline: string | null;
+      durationMinutes: number | null;
+      reminder: string | null;
       recurrence: string | null;
       labels: string[];
     }>
@@ -87,6 +96,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
   subtaskCount,
   isCollapsed = false,
   isDragging = false,
+  weekStartsOnMonday = true,
   onToggleCollapse,
   onToggleSelect,
   onOpenDetail,
@@ -119,6 +129,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
   const [subtaskTitle, setSubtaskTitle] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [dropPos, setDropPos] = useState<"before" | "after" | null>(null);
 
   const today = getTodayStr();
@@ -376,18 +387,55 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           )}
 
           {(task.dueDate ||
+            task.deadline ||
+            task.durationMinutes ||
+            task.reminder ||
             task.recurrence ||
             task.labels.length > 0 ||
             hasSubtasks ||
             (showProjectBadge && projectName)) && (
             <div className="tf-task-meta">
               {task.dueDate && (
-                <span className={`tf-meta-date is-${dateStatus}`}>
+                <button
+                  type="button"
+                  className={`tf-meta-date is-${dateStatus}`}
+                  title="Click to schedule"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDatePickerOpen((v) => !v);
+                  }}
+                >
                   <Calendar size={12} />
                   <span>
                     {formatHumanDate(task.dueDate, today)}
                     {task.dueTime ? ` ${task.dueTime}` : ""}
                   </span>
+                </button>
+              )}
+
+              {task.deadline && (
+                <span
+                  className={`tf-meta-deadline ${
+                    !task.completed && task.deadline < today ? "is-overdue" : ""
+                  }`}
+                  title={`Deadline: ${task.deadline}`}
+                >
+                  <Target size={11} />
+                  <span>Deadline {formatHumanDate(task.deadline, today)}</span>
+                </span>
+              )}
+
+              {task.durationMinutes && (
+                <span className="tf-meta-duration" title="Planned duration">
+                  <Clock size={11} />
+                  <span>{formatDuration(task.durationMinutes)}</span>
+                </span>
+              )}
+
+              {task.reminder && (
+                <span className="tf-meta-reminder" title={`Reminder: ${task.reminder}`}>
+                  <Bell size={11} />
+                  <span>{task.reminder}</span>
                 </span>
               )}
 
@@ -448,6 +496,14 @@ export const TaskRow: React.FC<TaskRowProps> = ({
         >
           {!task.completed && (
             <>
+              <button
+                type="button"
+                className="tf-action-btn"
+                title="Schedule date & repeat"
+                onClick={() => setDatePickerOpen((prev) => !prev)}
+              >
+                <Calendar size={13} />
+              </button>
               <button
                 type="button"
                 className="tf-action-btn"
@@ -660,6 +716,21 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           </div>
         </div>
       </div>
+
+      {datePickerOpen && (
+        <div className="tf-row-popover-anchor">
+          <DatePickerPopover
+            dueDate={task.dueDate}
+            dueTime={task.dueTime}
+            recurrence={task.recurrence}
+            weekStartsOnMonday={weekStartsOnMonday}
+            onApply={async ({ dueDate, dueTime, recurrence }) => {
+              await onUpdate(task, { dueDate, dueTime, recurrence });
+            }}
+            onClose={() => setDatePickerOpen(false)}
+          />
+        </div>
+      )}
 
       {addingSubtask && (
         <form

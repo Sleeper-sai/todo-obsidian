@@ -4,18 +4,21 @@ import {
   ProjectSection,
   TaskItem,
 } from "../types";
-import { getTodayStr } from "./dateUtils";
-import { computeNextDueDate } from "./recurrence";
+import { getTodayStr, formatDuration, parseDurationText } from "./dateUtils";
+import { advanceRecurrence } from "./recurrence";
 
 const TASK_LINE_REGEX = /^([ \t]*)([-*])[ \t]+\[([^\]]?)\]\s+(.*)$/;
 const HEADING_REGEX = /^(#{1,6})\s+(.+?)\s*#*$/;
 const FENCE_REGEX = /^[ \t]*(`{3,}|~{3,})/;
 
 // Metadata tokens supported in Markdown task lines
-const DUE_DATE_REGEX = /📅\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?/;
-const TIME_EMOJI_REGEX = /⏰\s*(\d{2}:\d{2})/;
-const COMPLETED_DATE_REGEX = /✅\s*(\d{4}-\d{2}-\d{2})/;
-const RECURRENCE_REGEX = /🔁\s*([^📅✅🔺⏫🔼🔽⏬⏰#\n^]+)/u;
+const DUE_DATE_REGEX = /📅\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?/u;
+const DEADLINE_REGEX = /🎯\s*(\d{4}-\d{2}-\d{2})/u;
+const TIME_EMOJI_REGEX = /⏰\s*(\d{2}:\d{2})/u;
+const DURATION_REGEX = /⏱\s*(\d+\s*h(?:\s*\d+\s*m)?|\d+\s*m)/iu;
+const REMINDER_REGEX = /🔔\s*(-\d+[mh]|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}|\d{2}:\d{2})/iu;
+const COMPLETED_DATE_REGEX = /✅\s*(\d{4}-\d{2}-\d{2})/u;
+const RECURRENCE_REGEX = /🔁\s*([^📅✅🎯⏱🔔➕🔺⏫🔼🔽⏬⏰#\n^]+)/u;
 const BLOCK_ID_REGEX = /\s+\^(tf-[a-zA-Z0-9_-]+)\s*$/;
 const PRIORITY_EMOJI_MAP: Record<string, Priority> = {
   "🔺": 1,
@@ -101,6 +104,9 @@ export function parseTaskBody(rawBody: string): {
   priority: Priority;
   dueDate: string | null;
   dueTime: string | null;
+  deadline: string | null;
+  durationMinutes: number | null;
+  reminder: string | null;
   completedDate: string | null;
   recurrence: string | null;
   labels: string[];
@@ -130,6 +136,33 @@ export function parseTaskBody(rawBody: string): {
   if (timeMatch) {
     dueTime = timeMatch[1];
     working = working.replace(timeMatch[0], " ");
+  }
+
+  // Hard deadline
+  let deadline: string | null = null;
+  const deadlineMatch = DEADLINE_REGEX.exec(working);
+  if (deadlineMatch) {
+    deadline = deadlineMatch[1];
+    working = working.replace(deadlineMatch[0], " ");
+  }
+
+  // Duration
+  let durationMinutes: number | null = null;
+  const durMatch = DURATION_REGEX.exec(working);
+  if (durMatch) {
+    const mins = parseDurationText(durMatch[1]);
+    if (mins !== null) {
+      durationMinutes = mins;
+      working = working.replace(durMatch[0], " ");
+    }
+  }
+
+  // Reminder
+  let reminder: string | null = null;
+  const remMatch = REMINDER_REGEX.exec(working);
+  if (remMatch) {
+    reminder = remMatch[1].replace(/\s+/g, " ").trim();
+    working = working.replace(remMatch[0], " ");
   }
 
   // Completed date
@@ -182,6 +215,9 @@ export function parseTaskBody(rawBody: string): {
     priority,
     dueDate,
     dueTime,
+    deadline,
+    durationMinutes,
+    reminder,
     completedDate,
     recurrence,
     labels,
@@ -198,6 +234,9 @@ export function serializeTaskLine(params: {
   priority: Priority;
   dueDate: string | null;
   dueTime?: string | null;
+  deadline?: string | null;
+  durationMinutes?: number | null;
+  reminder?: string | null;
   completedDate?: string | null;
   recurrence?: string | null;
   labels?: string[];
@@ -228,6 +267,10 @@ export function serializeTaskLine(params: {
   else if (params.priority === 2) parts.push("⏫");
   else if (params.priority === 3) parts.push("🔼");
 
+  if (params.durationMinutes && params.durationMinutes > 0) {
+    parts.push(`⏱ ${formatDuration(params.durationMinutes)}`);
+  }
+
   if (params.recurrence && params.recurrence.trim().length > 0) {
     parts.push(`🔁 ${params.recurrence.trim()}`);
   }
@@ -238,6 +281,14 @@ export function serializeTaskLine(params: {
 
   if (params.dueTime) {
     parts.push(`⏰ ${params.dueTime}`);
+  }
+
+  if (params.deadline) {
+    parts.push(`🎯 ${params.deadline}`);
+  }
+
+  if (params.reminder && params.reminder.trim().length > 0) {
+    parts.push(`🔔 ${params.reminder.trim()}`);
   }
 
   if (params.completed && params.completedDate) {
@@ -440,6 +491,9 @@ export function parseMarkdownFile(
         priority: parsed.priority,
         dueDate: parsed.dueDate,
         dueTime: parsed.dueTime,
+        deadline: parsed.deadline,
+        durationMinutes: parsed.durationMinutes,
+        reminder: parsed.reminder,
         completedDate: parsed.completedDate,
         recurrence: parsed.recurrence,
         labels: parsed.labels,
@@ -610,12 +664,12 @@ export function toggleTaskInContent(
 
   if (!wasCompleted) {
     if (parsed.recurrence) {
-      const nextDue = computeNextDueDate(
+      const adv = advanceRecurrence(
         parsed.recurrence,
         parsed.dueDate,
         todayStr
       );
-      if (nextDue) {
+      if (adv.nextDueDate) {
         const descEnd = getDescriptionEndLine(lines, lineNumber, indentLevel);
         const descBlock = lines.slice(lineNumber + 1, descEnd + 1);
 
@@ -625,10 +679,12 @@ export function toggleTaskInContent(
           completed: false,
           title: parsed.title,
           priority: parsed.priority,
-          dueDate: nextDue,
+          dueDate: adv.nextDueDate,
           dueTime: parsed.dueTime,
+          durationMinutes: parsed.durationMinutes,
+          reminder: parsed.reminder,
           completedDate: null,
-          recurrence: parsed.recurrence,
+          recurrence: adv.nextRule ?? parsed.recurrence,
           labels: parsed.labels,
           blockId: parsed.blockId,
         });
@@ -642,6 +698,8 @@ export function toggleTaskInContent(
           priority: parsed.priority,
           dueDate: parsed.dueDate,
           dueTime: parsed.dueTime,
+          deadline: parsed.deadline,
+          durationMinutes: parsed.durationMinutes,
           completedDate: todayStr,
           recurrence: parsed.recurrence,
           labels: parsed.labels,
@@ -667,6 +725,9 @@ export function toggleTaskInContent(
       priority: parsed.priority,
       dueDate: parsed.dueDate,
       dueTime: parsed.dueTime,
+      deadline: parsed.deadline,
+      durationMinutes: parsed.durationMinutes,
+      reminder: parsed.reminder,
       completedDate: todayStr,
       recurrence: parsed.recurrence,
       labels: parsed.labels,
@@ -691,6 +752,9 @@ export function toggleTaskInContent(
               priority: cp.priority,
               dueDate: cp.dueDate,
               dueTime: cp.dueTime,
+              deadline: cp.deadline,
+              durationMinutes: cp.durationMinutes,
+              reminder: cp.reminder,
               completedDate: todayStr,
               recurrence: cp.recurrence,
               labels: cp.labels,
@@ -709,6 +773,9 @@ export function toggleTaskInContent(
       priority: parsed.priority,
       dueDate: parsed.dueDate,
       dueTime: parsed.dueTime,
+      deadline: parsed.deadline,
+      durationMinutes: parsed.durationMinutes,
+      reminder: parsed.reminder,
       completedDate: null,
       recurrence: parsed.recurrence,
       labels: parsed.labels,
@@ -731,6 +798,9 @@ export function updateTaskInContent(
     priority: Priority;
     dueDate: string | null;
     dueTime: string | null;
+    deadline: string | null;
+    durationMinutes: number | null;
+    reminder: string | null;
     recurrence: string | null;
     labels: string[];
     completed: boolean;
@@ -765,6 +835,12 @@ export function updateTaskInContent(
     priority: updates.priority !== undefined ? updates.priority : parsed.priority,
     dueDate: updates.dueDate !== undefined ? updates.dueDate : parsed.dueDate,
     dueTime: updates.dueTime !== undefined ? updates.dueTime : parsed.dueTime,
+    deadline: updates.deadline !== undefined ? updates.deadline : parsed.deadline,
+    durationMinutes:
+      updates.durationMinutes !== undefined
+        ? updates.durationMinutes
+        : parsed.durationMinutes,
+    reminder: updates.reminder !== undefined ? updates.reminder : parsed.reminder,
     completedDate: completed ? parsed.completedDate ?? todayStr : null,
     recurrence:
       updates.recurrence !== undefined ? updates.recurrence : parsed.recurrence,
@@ -942,10 +1018,12 @@ export function appendTaskToContent(
   }
 
   const parsed = parseMarkdownFile("tmp.md", content);
+  const targetNorm = sectionName.replace(/-/g, " ").toLowerCase();
   const targetSectionIdx = parsed.sections.findIndex(
     (s) =>
       s.headingLine !== null &&
-      s.name.toLowerCase() === sectionName.toLowerCase()
+      (s.name.toLowerCase() === sectionName.toLowerCase() ||
+        s.name.replace(/-/g, " ").toLowerCase() === targetNorm)
   );
 
   if (targetSectionIdx === -1) {

@@ -1,5 +1,16 @@
 import { App, Modal, Notice } from "obsidian";
-import { addDays, formatHumanDate, getTodayStr } from "../core/dateUtils";
+import {
+  addDays,
+  formatDuration,
+  formatHumanDate,
+  getTodayStr,
+} from "../core/dateUtils";
+import {
+  AutocompleteSuggestion,
+  AutocompleteTrigger,
+  buildHighlightedSegments,
+  getAutocompleteTrigger,
+} from "../core/quickAddAutocomplete";
 import { parseQuickAdd } from "../core/quickAddParser";
 import { TaskStore } from "../store/taskStore";
 import { Priority, ViewType } from "../types";
@@ -45,12 +56,22 @@ export class QuickAddModal extends Modal {
     const header = contentEl.createDiv({ cls: "taskflow-quickadd-header" });
     header.createEl("h3", { text: "Add Task" });
 
-    const inputEl = contentEl.createEl("input", {
-      type: "text",
-      cls: "taskflow-quickadd-input",
-      placeholder:
-        'Task title or Quick Add (e.g. "Review design tomorrow p1 #Work")',
+    const inputWrap = contentEl.createDiv({ cls: "tf-hl-input-wrap" });
+    const backdropEl = inputWrap.createDiv({
+      cls: "tf-hl-backdrop",
+      attr: { "aria-hidden": "true" },
     });
+    const inputEl = inputWrap.createEl("input", {
+      type: "text",
+      cls: "taskflow-quickadd-input tf-hl-input",
+      placeholder:
+        'Task title or Quick Add (e.g. "Review design mon 3pm p1 #Work /ToDo @urgent !30m before for 45m")',
+      attr: { spellcheck: "false" },
+    });
+    const acDropdown = inputWrap.createDiv({
+      cls: "tf-ac-dropdown",
+    });
+    acDropdown.style.display = "none";
 
     const previewEl = contentEl.createDiv({ cls: "taskflow-quickadd-preview" });
 
@@ -186,11 +207,38 @@ export class QuickAddModal extends Modal {
     const customRecurrenceInput = recurrenceField.createEl("input", {
       type: "text",
       cls: "tf-modal-input tf-modal-custom-repeat",
-      placeholder: "e.g. every 3 days, every monday",
+      placeholder: "e.g. every 3rd friday, every! 2 weeks",
     });
     customRecurrenceInput.style.display = "none";
 
-    // 7. Labels (spans full width)
+    // 7. Deadline, Duration & Reminder
+    const deadlineField = detailsGrid.createDiv({ cls: "tf-modal-field" });
+    deadlineField.createEl("label", { text: "Deadline (cutoff)" });
+    const deadlineInput = deadlineField.createEl("input", {
+      type: "date",
+      cls: "tf-modal-input",
+    });
+
+    const durationReminderField = detailsGrid.createDiv({
+      cls: "tf-modal-field",
+    });
+    durationReminderField.createEl("label", { text: "Duration (min) & Reminder" });
+    const drRow = durationReminderField.createDiv({
+      cls: "tf-detail-inline-row",
+    });
+    const durationInput = drRow.createEl("input", {
+      type: "number",
+      cls: "tf-modal-input",
+      placeholder: "45m",
+    });
+    durationInput.min = "1";
+    const reminderInput = drRow.createEl("input", {
+      type: "text",
+      cls: "tf-modal-input",
+      placeholder: "-30m or 09:00",
+    });
+
+    // 8. Labels (spans full width)
     const labelsField = detailsGrid.createDiv({
       cls: "tf-modal-field tf-modal-field-wide",
     });
@@ -275,6 +323,16 @@ export class QuickAddModal extends Modal {
 
       const effectiveDueDate = dateInput.value || parsed.dueDate || null;
       const effectiveDueTime = timeInput.value || parsed.dueTime || null;
+      const effectiveDeadline = deadlineInput.value || parsed.deadline || null;
+      const manualDur = durationInput.value.trim()
+        ? Math.max(1, parseInt(durationInput.value.trim(), 10))
+        : null;
+      const effectiveDuration =
+        manualDur && Number.isFinite(manualDur)
+          ? manualDur
+          : parsed.durationMinutes;
+      const effectiveReminder =
+        reminderInput.value.trim() || parsed.reminder || null;
       const effectivePriority: Priority = prioritySelect.value
         ? (parseInt(prioritySelect.value, 10) as Priority)
         : parsed.priority;
@@ -304,9 +362,13 @@ export class QuickAddModal extends Modal {
         sectionSelect.value || parsed.sectionQuery || this.defaultSection || null;
 
       return {
+        parsed,
         title: parsed.title,
         dueDate: effectiveDueDate,
         dueTime: effectiveDueTime,
+        deadline: effectiveDeadline,
+        durationMinutes: effectiveDuration,
+        reminder: effectiveReminder,
         priority: effectivePriority,
         recurrence: effectiveRecurrence,
         labels: mergedLabels,
@@ -316,14 +378,91 @@ export class QuickAddModal extends Modal {
       };
     };
 
+    let activeTrigger: AutocompleteTrigger | null = null;
+    let activeAcIndex = 0;
+
+    const renderHighlightBackdrop = (tokens = resolveEffectiveFields().parsed.tokens) => {
+      backdropEl.empty();
+      const raw = inputEl.value;
+      const segments = buildHighlightedSegments(raw, tokens);
+      for (const seg of segments) {
+        if (seg.kind) {
+          backdropEl.createSpan({
+            text: seg.text,
+            cls: `tf-hl-tok is-${seg.kind}`,
+          });
+        } else {
+          backdropEl.createSpan({ text: seg.text });
+        }
+      }
+      backdropEl.scrollLeft = inputEl.scrollLeft;
+    };
+
+    const applyAutocomplete = (sug: AutocompleteSuggestion) => {
+      if (!activeTrigger) return;
+      const val = inputEl.value;
+      const nextVal =
+        val.slice(0, activeTrigger.start) +
+        sug.insertText +
+        val.slice(activeTrigger.end);
+      const nextCursor = activeTrigger.start + sug.insertText.length;
+      inputEl.value = nextVal;
+      inputEl.setSelectionRange(nextCursor, nextCursor);
+      activeTrigger = null;
+      acDropdown.style.display = "none";
+      renderPreview();
+      inputEl.focus();
+    };
+
+    const updateAutocomplete = () => {
+      const cursor = inputEl.selectionStart ?? inputEl.value.length;
+      activeTrigger = getAutocompleteTrigger(inputEl.value, cursor, {
+        projects: snapshot.projects,
+        labels: snapshot.labels,
+        selectedProjectPath: projectSelect.value || null,
+      });
+      acDropdown.empty();
+      if (!activeTrigger) {
+        acDropdown.style.display = "none";
+        return;
+      }
+      if (activeAcIndex >= activeTrigger.suggestions.length) {
+        activeAcIndex = 0;
+      }
+      acDropdown.style.display = "flex";
+      activeTrigger.suggestions.forEach((sug, idx) => {
+        const itemBtn = acDropdown.createEl("button", {
+          type: "button",
+          cls: `tf-ac-item ${idx === activeAcIndex ? "is-active" : ""}`,
+        });
+        itemBtn.createSpan({
+          text: sug.kind === "project" ? "📁" : sug.kind === "section" ? "/" : "#",
+          cls: "tf-ac-icon",
+        });
+        itemBtn.createSpan({ text: sug.label, cls: "tf-ac-label" });
+        if (sug.detail) {
+          itemBtn.createSpan({ text: sug.detail, cls: "tf-ac-detail" });
+        }
+        itemBtn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          applyAutocomplete(sug);
+        });
+      });
+    };
+
     const renderPreview = () => {
       previewEl.empty();
       const raw = inputEl.value;
       const resolved = resolveEffectiveFields();
+      renderHighlightBackdrop(resolved.parsed.tokens);
+      updateAutocomplete();
 
       if (
         !raw.trim() &&
         !resolved.dueDate &&
+        !resolved.deadline &&
+        !resolved.durationMinutes &&
+        !resolved.reminder &&
         resolved.priority === 4 &&
         !resolved.recurrence &&
         resolved.labels.length === 0
@@ -332,7 +471,7 @@ export class QuickAddModal extends Modal {
           cls: "taskflow-preview-empty",
         });
         emptyChip.setText(
-          "Type naturally above or fill in the Task Details fields below..."
+          "Type naturally above (#project, /section, @label, p1-p4, !30m before, for 45m, {2027-01-15})..."
         );
         return;
       }
@@ -351,6 +490,27 @@ export class QuickAddModal extends Modal {
             resolved.dueTime ? ` ${resolved.dueTime}` : ""
           }`
         );
+      }
+
+      if (resolved.deadline) {
+        const dlChip = previewEl.createSpan({
+          cls: "taskflow-preview-chip is-deadline",
+        });
+        dlChip.setText(`🎯 ${formatHumanDate(resolved.deadline)}`);
+      }
+
+      if (resolved.durationMinutes) {
+        const durChip = previewEl.createSpan({
+          cls: "taskflow-preview-chip is-duration",
+        });
+        durChip.setText(`⏱ ${formatDuration(resolved.durationMinutes)}`);
+      }
+
+      if (resolved.reminder) {
+        const remChip = previewEl.createSpan({
+          cls: "taskflow-preview-chip is-reminder",
+        });
+        remChip.setText(`🔔 ${resolved.reminder}`);
       }
 
       if (resolved.priority < 4) {
@@ -408,6 +568,9 @@ export class QuickAddModal extends Modal {
         title: resolved.title,
         dueDate: resolved.dueDate,
         dueTime: resolved.dueTime,
+        deadline: resolved.deadline,
+        durationMinutes: resolved.durationMinutes,
+        reminder: resolved.reminder,
         priority: resolved.priority,
         labels: resolved.labels,
         recurrence: resolved.recurrence,
@@ -419,6 +582,9 @@ export class QuickAddModal extends Modal {
       if (keepOpen) {
         inputEl.value = "";
         timeInput.value = "";
+        deadlineInput.value = "";
+        durationInput.value = "";
+        reminderInput.value = "";
         prioritySelect.value = "";
         recurrenceSelect.value = "";
         customRecurrenceInput.value = "";
@@ -467,8 +633,44 @@ export class QuickAddModal extends Modal {
     });
     customRecurrenceInput.addEventListener("input", renderPreview);
 
+    deadlineInput.addEventListener("change", renderPreview);
+    durationInput.addEventListener("input", renderPreview);
+    reminderInput.addEventListener("input", renderPreview);
+    inputEl.addEventListener("scroll", () => {
+      backdropEl.scrollLeft = inputEl.scrollLeft;
+    });
+    inputEl.addEventListener("click", updateAutocomplete);
     inputEl.addEventListener("input", renderPreview);
     inputEl.addEventListener("keydown", (e: KeyboardEvent) => {
+      if (activeTrigger && activeTrigger.suggestions.length > 0) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          activeAcIndex =
+            (activeAcIndex + 1) % activeTrigger.suggestions.length;
+          updateAutocomplete();
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          activeAcIndex =
+            (activeAcIndex - 1 + activeTrigger.suggestions.length) %
+            activeTrigger.suggestions.length;
+          updateAutocomplete();
+          return;
+        }
+        if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+          e.preventDefault();
+          applyAutocomplete(activeTrigger.suggestions[activeAcIndex]);
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          activeTrigger = null;
+          acDropdown.style.display = "none";
+          return;
+        }
+      }
+
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         void submitTask(false);

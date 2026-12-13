@@ -28,6 +28,9 @@ export class TaskDetailModal extends Modal {
   private descVal: string;
   private dueDateVal: string;
   private dueTimeVal: string;
+  private deadlineVal: string;
+  private durationVal: string;
+  private reminderVal: string;
   private priorityVal: Priority;
   private labelsVal: string;
   private recurrenceVal: string;
@@ -49,6 +52,9 @@ export class TaskDetailModal extends Modal {
     this.descVal = task.description || "";
     this.dueDateVal = task.dueDate || "";
     this.dueTimeVal = task.dueTime || "";
+    this.deadlineVal = task.deadline || "";
+    this.durationVal = task.durationMinutes ? String(task.durationMinutes) : "";
+    this.reminderVal = task.reminder || "";
     this.priorityVal = task.priority;
     this.labelsVal = task.labels.join(", ");
     this.recurrenceVal = task.recurrence || "";
@@ -200,7 +206,13 @@ export class TaskDetailModal extends Modal {
     // 2. Due date + quick chips + time
     this.renderMetaDueDate(metaCol);
 
-    // 3. Priority
+    // 3. Hard Deadline
+    this.renderMetaDeadline(metaCol);
+
+    // 4. Duration & Reminder
+    this.renderMetaDurationAndReminder(metaCol);
+
+    // 5. Priority
     this.renderMetaPriority(metaCol);
 
     // 4. Labels
@@ -470,6 +482,65 @@ export class TaskDetailModal extends Modal {
     });
   }
 
+  private renderMetaDeadline(metaCol: HTMLElement): void {
+    const group = metaCol.createDiv({ cls: "tf-detail-meta-group" });
+    group.createEl("label", {
+      text: "Deadline (hard cutoff)",
+      cls: "tf-detail-field-label",
+    });
+    const row = group.createDiv({ cls: "tf-detail-inline-row" });
+    const input = row.createEl("input", {
+      type: "date",
+      value: this.deadlineVal,
+      cls: "tf-detail-input",
+    });
+    input.addEventListener("change", () => {
+      this.deadlineVal = input.value;
+    });
+    const clearBtn = row.createEl("button", {
+      type: "button",
+      text: "Clear",
+      cls: "tf-btn-ghost tf-btn-xs",
+    });
+    clearBtn.addEventListener("click", () => {
+      this.deadlineVal = "";
+      input.value = "";
+    });
+  }
+
+  private renderMetaDurationAndReminder(metaCol: HTMLElement): void {
+    const durGroup = metaCol.createDiv({ cls: "tf-detail-meta-group" });
+    durGroup.createEl("label", {
+      text: "Duration (minutes)",
+      cls: "tf-detail-field-label",
+    });
+    const durInput = durGroup.createEl("input", {
+      type: "number",
+      value: this.durationVal,
+      placeholder: "e.g. 45",
+      cls: "tf-detail-input",
+    });
+    durInput.min = "1";
+    durInput.addEventListener("input", () => {
+      this.durationVal = durInput.value;
+    });
+
+    const remGroup = metaCol.createDiv({ cls: "tf-detail-meta-group" });
+    remGroup.createEl("label", {
+      text: "Reminder (-30m, 09:00, YYYY-MM-DD HH:mm)",
+      cls: "tf-detail-field-label",
+    });
+    const remInput = remGroup.createEl("input", {
+      type: "text",
+      value: this.reminderVal,
+      placeholder: "e.g. -30m or 09:00",
+      cls: "tf-detail-input",
+    });
+    remInput.addEventListener("input", () => {
+      this.reminderVal = remInput.value;
+    });
+  }
+
   private renderMetaPriority(metaCol: HTMLElement): void {
     const group = metaCol.createDiv({ cls: "tf-detail-meta-group" });
     group.createEl("label", { text: "Priority", cls: "tf-detail-field-label" });
@@ -575,12 +646,21 @@ export class TaskDetailModal extends Modal {
       .map((s) => s.replace(/^#/, "").trim())
       .filter(Boolean);
 
+    const parsedDuration = this.durationVal.trim()
+      ? Math.max(1, parseInt(this.durationVal.trim(), 10))
+      : null;
+
     await this.store.updateTask(this.task, {
       title: cleanTitle,
       description: this.descVal,
       priority: this.priorityVal,
       dueDate: this.dueDateVal || null,
       dueTime: this.dueTimeVal || null,
+      deadline: this.deadlineVal || null,
+      durationMinutes: Number.isFinite(parsedDuration as number)
+        ? parsedDuration
+        : null,
+      reminder: this.reminderVal.trim() || null,
       labels: cleanLabels,
       recurrence: cleanRecurrence,
     });

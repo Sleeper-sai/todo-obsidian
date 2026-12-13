@@ -14,8 +14,17 @@ import {
   changeTaskIndentInContent,
   reorderTaskInContent,
 } from "../src/core/markdownParser";
-import { computeNextDueDate } from "../src/core/recurrence";
+import { advanceRecurrence, computeNextDueDate } from "../src/core/recurrence";
 import { parseQuickAdd } from "../src/core/quickAddParser";
+import {
+  buildHighlightedSegments,
+  getAutocompleteTrigger,
+} from "../src/core/quickAddAutocomplete";
+import {
+  computeSnoozedTimestamp,
+  getDueReminders,
+  resolveReminderTriggerTime,
+} from "../src/core/reminders";
 import { parseIcsContent } from "../src/calendar/icsParser";
 import {
   buildIndiaHolidayCatalog,
@@ -463,5 +472,216 @@ describe("Phase 1: Descriptions, Block IDs, Subtasks, Duplicate & Reorder", () =
     expect(
       doingSection?.tasks.find((t) => t.title === "First task")?.description
     ).toBe("First details");
+  });
+});
+
+describe("Phase 2: Dates, Durations, Deadlines, Recurrence & Reminders", () => {
+  it("parses extended natural-language dates, ranges, durations, deadlines & reminders", () => {
+    // Sunday Dec 13, 2026 at 23:00 local time
+    const now = new Date(2026, 11, 13, 23, 0, 0);
+
+    const r1 = parseQuickAdd(
+      "Plan trip next month for 45min #Work /Planning @travel !30m before {2027-01-15} p1",
+      { today: now, knownProjectNames: ["Work"] }
+    );
+    expect(r1.title).toBe("Plan trip");
+    expect(r1.dueDate).toBe("2027-01-01");
+    expect(r1.durationMinutes).toBe(45);
+    expect(r1.projectQuery).toBe("Work");
+    expect(r1.sectionQuery).toBe("Planning");
+    expect(r1.labels).toEqual(["travel"]);
+    expect(r1.reminder).toBe("-30m");
+    expect(r1.deadline).toBe("2027-01-15");
+    expect(r1.priority).toBe(1);
+
+    const r2 = parseQuickAdd("Close books end of month", { today: now });
+    expect(r2.dueDate).toBe("2026-12-31");
+
+    const r3 = parseQuickAdd("Deploy patch in 2 hours", { today: now });
+    expect(r3.dueDate).toBe("2026-12-14");
+    expect(r3.dueTime).toBe("01:00");
+
+    const r4 = parseQuickAdd("Standup mon 3pm for 1h 30m", { today: now });
+    expect(r4.dueDate).toBe("2026-12-14");
+    expect(r4.dueTime).toBe("15:00");
+    expect(r4.durationMinutes).toBe(90);
+
+    const r5 = parseQuickAdd("Tax prep jan 15 2027 tonight", {
+      today: new Date(2026, 11, 13, 10, 0, 0),
+    });
+    expect(r5.dueDate).toBe("2026-12-13");
+    expect(r5.dueTime).toBe("20:00");
+
+    const r6 = parseQuickAdd("Audit jan 15 2027", { today: now });
+    expect(r6.dueDate).toBe("2027-01-15");
+
+    const r7 = parseQuickAdd("Pay rent on the 15th", { today: now });
+    expect(r7.dueDate).toBe("2026-12-15");
+
+    // Date range is ignored gracefully & kept in task title
+    const r8 = parseQuickAdd("Conference Dec 15-18 tomorrow p2", { today: now });
+    expect(r8.title).toBe("Conference Dec 15-18");
+    expect(r8.dueDate).toBe("2026-12-14");
+    expect(r8.priority).toBe(2);
+
+    const r9 = parseQuickAdd("Clean garage this weekend", {
+      today: new Date(2026, 11, 16, 10, 0, 0), // Wednesday Dec 16
+    });
+    expect(r9.dueDate).toBe("2026-12-19"); // Saturday Dec 19
+  });
+
+  it("builds token highlight segments and triggers #, @, / autocomplete", () => {
+    const raw = "Review #Work/Backlog @urgent tomorrow";
+    const parsed = parseQuickAdd(raw, {
+      today: new Date(2026, 11, 13, 10, 0, 0),
+      knownProjectNames: ["Work"],
+    });
+    const segments = buildHighlightedSegments(raw, parsed.tokens);
+    expect(segments.map((s) => s.text).join("")).toBe(raw);
+    expect(segments.some((s) => s.kind === "project" && s.text === "#Work/Backlog")).toBe(true);
+    expect(segments.some((s) => s.kind === "label" && s.text === "@urgent")).toBe(true);
+    expect(segments.some((s) => s.kind === "date" && s.text === "tomorrow")).toBe(true);
+
+    const sampleProjects = [
+      {
+        filePath: "Projects/Work.md",
+        name: "Work",
+        isInbox: false,
+        totalOpenCount: 3,
+        totalCompletedCount: 0,
+        defaultDisplayMode: "list" as const,
+        sections: [
+          { name: "No Section", headingLine: null, headingLevel: 0, tasks: [] },
+          { name: "Backlog", headingLine: 2, headingLevel: 2, tasks: [] },
+        ],
+      },
+    ];
+    const sampleLabels = [{ name: "urgent", openCount: 2 }];
+
+    const trigProj = getAutocompleteTrigger("Draft #Wo", 9, {
+      projects: sampleProjects,
+      labels: sampleLabels,
+    });
+    expect(trigProj?.triggerChar).toBe("#");
+    expect(trigProj?.suggestions[0].insertText).toBe("#Work ");
+
+    const trigSec = getAutocompleteTrigger("Draft #Work /Ba", 15, {
+      projects: sampleProjects,
+      labels: sampleLabels,
+    });
+    expect(trigSec?.triggerChar).toBe("/");
+    expect(trigSec?.suggestions[0].insertText).toBe("/Backlog ");
+
+    const trigLbl = getAutocompleteTrigger("Draft @ur", 9, {
+      projects: sampleProjects,
+      labels: sampleLabels,
+    });
+    expect(trigLbl?.triggerChar).toBe("@");
+    expect(trigLbl?.suggestions[0].insertText).toBe("@urgent ");
+  });
+
+  it("handles advanced recurrence (nth weekday, last day, multi-weekday, annual, every!, until, for N times, month-end & DST)", () => {
+    // 3rd Friday after 2026-12-01 (Dec 2026 3rd Friday is Dec 18)
+    expect(computeNextDueDate("every 3rd friday", "2026-12-01")).toBe("2026-12-18");
+    expect(computeNextDueDate("every 3rd friday", "2026-12-18")).toBe("2027-01-15");
+
+    // every last day across month-ends & leap years
+    expect(computeNextDueDate("every last day", "2026-01-31")).toBe("2026-02-28");
+    expect(computeNextDueDate("every last day", "2026-02-28")).toBe("2026-03-31");
+    expect(computeNextDueDate("every last day", "2024-01-31")).toBe("2024-02-29");
+
+    // every 2 weeks on mon, wed
+    expect(computeNextDueDate("every 2 weeks on mon, wed", "2026-12-14")).toBe(
+      "2026-12-16"
+    ); // Mon -> Wed same week
+    expect(computeNextDueDate("every 2 weeks on mon, wed", "2026-12-16")).toBe(
+      "2026-12-28"
+    ); // Wed -> Mon + 2 weeks
+
+    // every jan 15
+    expect(computeNextDueDate("every jan 15", "2026-01-15")).toBe("2027-01-15");
+
+    // every! completion-based maps to "when done" and advances from todayStr
+    const qaEveryBang = parseQuickAdd("Water plants every! 3 days", {
+      today: new Date(2026, 11, 13, 10, 0, 0),
+    });
+    expect(qaEveryBang.recurrence).toBe("every 3 days when done");
+    expect(
+      computeNextDueDate(qaEveryBang.recurrence!, "2026-12-01", "2026-12-13")
+    ).toBe("2026-12-16");
+
+    // until YYYY-MM-DD stops once next > until
+    const untilStop = advanceRecurrence(
+      "every week until 2026-12-20",
+      "2026-12-14",
+      "2026-12-14"
+    );
+    expect(untilStop.nextDueDate).toBeNull();
+
+    // for N times counts down in Markdown and stops cleanly on 1 time left
+    const mdFor = "- [ ] Take vitamins 🔁 every day for 2 times 📅 2026-12-14";
+    const step1 = toggleTaskInContent(mdFor, 0, "2026-12-14");
+    expect(step1).toContain("🔁 every day for 1 time 📅 2026-12-15");
+    const step2 = toggleTaskInContent(step1, 0, "2026-12-15");
+    expect(step2.split("\n").filter((l) => l.startsWith("- [ ]"))).toHaveLength(0);
+
+    // DST boundary (US Spring Forward 2026-03-08) remains calendar exact
+    expect(computeNextDueDate("every day", "2026-03-07")).toBe("2026-03-08");
+    expect(computeNextDueDate("every day", "2026-03-08")).toBe("2026-03-09");
+  });
+
+  it("round-trips deadline, duration, and reminder markers & computes reminder triggers/snooze", () => {
+    const line = serializeTaskLine({
+      completed: false,
+      title: "Submit grant proposal",
+      priority: 1,
+      dueDate: "2026-12-20",
+      dueTime: "14:00",
+      deadline: "2026-12-24",
+      durationMinutes: 90,
+      reminder: "-30m",
+      labels: ["work"],
+    });
+
+    expect(line).toContain("⏱ 1h30m");
+    expect(line).toContain("🎯 2026-12-24");
+    expect(line).toContain("🔔 -30m");
+
+    const parsed = parseMarkdownFile("Grants.md", line);
+    const task = parsed.tasks[0];
+    expect(task.deadline).toBe("2026-12-24");
+    expect(task.durationMinutes).toBe(90);
+    expect(task.reminder).toBe("-30m");
+
+    // Reminder trigger 30m before 2026-12-20 14:00 -> 13:30
+    const trigger = resolveReminderTriggerTime(task);
+    expect(trigger?.getHours()).toBe(13);
+    expect(trigger?.getMinutes()).toBe(30);
+
+    const fired = new Set<string>();
+    const dueNow = getDueReminders(
+      [task],
+      new Date(2026, 11, 20, 13, 35, 0),
+      fired,
+      {}
+    );
+    expect(dueNow).toHaveLength(1);
+
+    // Snoozing 10m defers until +10m
+    const nowAtNotice = new Date(2026, 11, 20, 13, 35, 0);
+    const snoozeMs = computeSnoozedTimestamp(nowAtNotice, "10m");
+    expect(snoozeMs).toBe(new Date(2026, 11, 20, 13, 45, 0).getTime());
+
+    const keyStable = task.blockId ?? `${task.filePath}::${task.title}`;
+    expect(
+      getDueReminders([task], new Date(2026, 11, 20, 13, 40, 0), fired, {
+        [keyStable]: snoozeMs,
+      })
+    ).toHaveLength(0);
+    expect(
+      getDueReminders([task], new Date(2026, 11, 20, 13, 45, 0), fired, {
+        [keyStable]: snoozeMs,
+      })
+    ).toHaveLength(1);
   });
 });

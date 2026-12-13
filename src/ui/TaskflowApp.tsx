@@ -28,6 +28,7 @@ import {
 } from "../types";
 import { BulkActionBar } from "./components/BulkActionBar";
 import { CalendarEventStrip } from "./components/CalendarEventStrip";
+import { DatePickerPopover } from "./components/DatePickerPopover";
 import { InlineTaskComposer } from "./components/InlineTaskComposer";
 import { KanbanBoard } from "./components/KanbanBoard";
 import { Sidebar } from "./components/Sidebar";
@@ -64,6 +65,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
   const [draggingTask, setDraggingTask] = useState<TaskItem | null>(null);
   const [dragOverSection, setDragOverSection] = useState<string | null>(null);
+  const [overdueRescheduleOpen, setOverdueRescheduleOpen] = useState(false);
 
   useEffect(() => {
     return plugin.store.subscribe(setSnapshot);
@@ -237,6 +239,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       priority: Priority;
       dueDate: string | null;
       dueTime: string | null;
+      deadline: string | null;
+      durationMinutes: number | null;
+      reminder: string | null;
       recurrence: string | null;
       labels: string[];
     }>
@@ -333,6 +338,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       subtaskCount={subtaskStatsMap.get(task.id)}
       isCollapsed={collapsedIds.has(task.id)}
       isDragging={draggingTask?.id === task.id}
+      weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
       onToggleCollapse={handleToggleCollapse}
       onToggleSelect={(t, shift) => handleToggleSelect(t, shift, visibleList)}
       onOpenDetail={handleOpenDetail}
@@ -361,6 +367,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     title: string;
     dueDate: string | null;
     dueTime: string | null;
+    deadline?: string | null;
+    durationMinutes?: number | null;
+    reminder?: string | null;
     priority: Priority;
     labels: string[];
     recurrence: string | null;
@@ -438,6 +447,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         <div className="tf-composer-wrapper">
           <InlineTaskComposer
             projects={snapshot.projects}
+            availableLabels={snapshot.labels}
             defaultFilePath={options?.defaultFilePath ?? null}
             defaultDueDate={selectedDate ?? options?.defaultDueDate ?? null}
             defaultLabel={options?.defaultLabel ?? null}
@@ -517,6 +527,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
             <div className="tf-composer-wrapper">
               <InlineTaskComposer
                 projects={snapshot.projects}
+                availableLabels={snapshot.labels}
                 defaultDueDate={selectedDate}
                 onAdd={handleAddTask}
               />
@@ -559,10 +570,14 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           t.dueDate <= today
       );
 
-      const rescheduleAll = async () => {
-        for (const t of overdue) {
-          await handleUpdate(t, { dueDate: today });
-        }
+      const rescheduleOverdueTo = async (targetDate: string | null) => {
+        await plugin.store.bulkUpdate(
+          overdue,
+          { dueDate: targetDate },
+          targetDate
+            ? `Rescheduled ${overdue.length} overdue tasks`
+            : `Cleared due date on ${overdue.length} tasks`
+        );
       };
 
       return (
@@ -593,13 +608,27 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
                 <h3 className="tf-section-title is-overdue">
                   Overdue <span className="tf-section-count">{overdue.length}</span>
                 </h3>
-                <button
-                  type="button"
-                  className="tf-reschedule-btn"
-                  onClick={() => void rescheduleAll()}
-                >
-                  Reschedule to Today
-                </button>
+                <div className="tf-reschedule-wrap">
+                  <button
+                    type="button"
+                    className="tf-reschedule-btn"
+                    onClick={() => setOverdueRescheduleOpen((v) => !v)}
+                  >
+                    Reschedule
+                  </button>
+                  {overdueRescheduleOpen && (
+                    <DatePickerPopover
+                      dueDate={today}
+                      weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
+                      hideTimeAndRepeat
+                      title={`Reschedule ${overdue.length} overdue`}
+                      onApply={async ({ dueDate }) => {
+                        await rescheduleOverdueTo(dueDate);
+                      }}
+                      onClose={() => setOverdueRescheduleOpen(false)}
+                    />
+                  )}
+                </div>
               </div>
               <div className="tf-task-list">
                 {overdue
@@ -633,6 +662,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
             <div className="tf-composer-wrapper">
               <InlineTaskComposer
                 projects={snapshot.projects}
+                availableLabels={snapshot.labels}
                 defaultDueDate={today}
                 onAdd={handleAddTask}
               />
@@ -665,6 +695,16 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           onSelectProject={(fp) =>
             setActiveView({ kind: "project", filePath: fp })
           }
+          weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
+          onRescheduleTasks={async (list, dueDate) => {
+            await plugin.store.bulkUpdate(
+              list,
+              { dueDate },
+              dueDate
+                ? `Rescheduled ${list.length} overdue tasks`
+                : `Cleared due date on ${list.length} tasks`
+            );
+          }}
           renderTaskRow={(task, list) => renderTaskRow(task, list)}
         />
       );
@@ -925,6 +965,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
 
                 <InlineTaskComposer
                   projects={snapshot.projects}
+                  availableLabels={snapshot.labels}
                   defaultFilePath={activeProject.filePath}
                   defaultSection={sec.headingLine !== null ? sec.name : null}
                   defaultDueDate={selectedDate}

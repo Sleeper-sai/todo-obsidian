@@ -115,3 +115,102 @@ export function getDateBadgeStatus(
   if (dateStr === addDays(todayStr, 1)) return "tomorrow";
   return "upcoming";
 }
+
+/**
+ * Returns the upcoming Saturday (or today if today is Saturday).
+ */
+export function getThisWeekendDate(todayStr: string): string {
+  const d = parseLocalDate(todayStr);
+  if (!d) return todayStr;
+  const day = d.getDay(); // 0=Sun..6=Sat
+  if (day === 6) return todayStr;
+  const diff = day === 0 ? 6 : 6 - day;
+  return addDays(todayStr, diff);
+}
+
+/**
+ * Returns Monday of next week (or Sunday if weekStartsOnMonday is false).
+ */
+export function getNextWeekDate(
+  todayStr: string,
+  weekStartsOnMonday = true
+): string {
+  const d = parseLocalDate(todayStr);
+  if (!d) return addDays(todayStr, 7);
+  const current = d.getDay();
+  const target = weekStartsOnMonday ? 1 : 0;
+  let diff = (target - current + 7) % 7;
+  if (diff === 0) diff = 7;
+  return addDays(todayStr, diff);
+}
+
+/**
+ * Returns the last calendar day of the given date's month (YYYY-MM-DD).
+ */
+export function getEndOfMonthDate(dateStr: string): string {
+  const d = parseLocalDate(dateStr);
+  if (!d) return dateStr;
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  return formatLocalDate(last);
+}
+
+/**
+ * Returns the first day of next month (YYYY-MM-DD).
+ */
+export function getNextMonthStartDate(dateStr: string): string {
+  const d = parseLocalDate(dateStr);
+  if (!d) return dateStr;
+  const first = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+  return formatLocalDate(first);
+}
+
+/**
+ * Returns the Nth weekday (1..5, or -1 for last) in a given (year, month0).
+ */
+export function getNthWeekdayOfMonth(
+  year: number,
+  month0: number,
+  weekday: number,
+  nth: number
+): string | null {
+  if (nth === -1) {
+    const lastDay = new Date(year, month0 + 1, 0);
+    const diff = (lastDay.getDay() - weekday + 7) % 7;
+    lastDay.setDate(lastDay.getDate() - diff);
+    return formatLocalDate(lastDay);
+  }
+  if (nth < 1 || nth > 5) return null;
+  const firstDay = new Date(year, month0, 1);
+  const offset = (weekday - firstDay.getDay() + 7) % 7;
+  const targetDate = 1 + offset + (nth - 1) * 7;
+  const candidate = new Date(year, month0, targetDate);
+  if (candidate.getMonth() !== month0) return null;
+  return formatLocalDate(candidate);
+}
+
+/**
+ * Formats duration minutes into compact string like "45m" or "1h30m".
+ */
+export function formatDuration(minutes: number): string {
+  const total = Math.max(1, Math.round(minutes));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h > 0 && m > 0) return `${h}h${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
+}
+
+/**
+ * Parses compact duration strings like "45m", "1h30m", "2h" into minutes.
+ */
+export function parseDurationText(raw: string): number | null {
+  const cleaned = raw.trim().toLowerCase();
+  const full = /^(?:(\d+)\s*(?:h|hr|hrs|hour|hours))?\s*(?:(\d+)\s*(?:m|min|mins|minute|minutes))?$/.exec(
+    cleaned
+  );
+  if (!full || (!full[1] && !full[2])) return null;
+  const hours = full[1] ? parseInt(full[1], 10) : 0;
+  const mins = full[2] ? parseInt(full[2], 10) : 0;
+  const total = hours * 60 + mins;
+  return total > 0 ? total : null;
+}

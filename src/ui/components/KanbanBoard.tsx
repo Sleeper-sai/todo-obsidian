@@ -2,13 +2,20 @@ import React, { useState } from "react";
 import {
   Calendar,
   Check,
+  Clock,
   FileText,
   GripVertical,
   Plus,
   Repeat,
+  Target,
   Trash2,
 } from "lucide-react";
-import { formatHumanDate, getDateBadgeStatus, getTodayStr } from "../../core/dateUtils";
+import {
+  formatDuration,
+  formatHumanDate,
+  getDateBadgeStatus,
+  getTodayStr,
+} from "../../core/dateUtils";
 import { Priority, ProjectInfo, TaskItem } from "../../types";
 import { InlineTaskComposer } from "./InlineTaskComposer";
 
@@ -30,6 +37,9 @@ interface KanbanBoardProps {
     title: string;
     dueDate: string | null;
     dueTime: string | null;
+    deadline?: string | null;
+    durationMinutes?: number | null;
+    reminder?: string | null;
     priority: Priority;
     labels: string[];
     recurrence: string | null;
@@ -210,6 +220,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     )}
 
                     {(task.dueDate ||
+                      task.deadline ||
+                      task.durationMinutes ||
                       task.recurrence ||
                       task.labels.length > 0 ||
                       subtasks.length > 0) && (
@@ -218,6 +230,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                           <span className={`tf-meta-date is-${dateStatus}`}>
                             <Calendar size={11} />
                             {formatHumanDate(task.dueDate, today)}
+                          </span>
+                        )}
+                        {task.deadline && (
+                          <span className="tf-meta-deadline">
+                            <Target size={10} /> {formatHumanDate(task.deadline, today)}
+                          </span>
+                        )}
+                        {task.durationMinutes && (
+                          <span className="tf-meta-duration">
+                            <Clock size={10} /> {formatDuration(task.durationMinutes)}
                           </span>
                         )}
                         {task.recurrence && (

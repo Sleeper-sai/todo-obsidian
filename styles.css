@@ -2208,3 +2208,386 @@
     transition: none;
   }
 }
+
+/* ==========================================================================
+   Phase 2: DatePickerPopover, Deadlines/Duration/Reminders, Token Highlighting
+   ========================================================================== */
+
+.tf-meta-deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  color: #e67e22;
+  background: rgba(230, 126, 34, 0.12);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.tf-meta-deadline.is-overdue {
+  color: #d1453b;
+  background: rgba(209, 69, 59, 0.14);
+}
+
+.tf-meta-duration,
+.tf-meta-reminder {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: var(--background-modifier-hover);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.tf-row-popover-anchor,
+.tf-reschedule-wrap {
+  position: relative;
+}
+
+.tf-date-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 65;
+  width: 268px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tf-row-popover-anchor .tf-date-popover {
+  right: auto;
+  left: 36px;
+}
+
+.tf-date-popover-header {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 2px 4px;
+}
+
+.tf-date-popover-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tf-date-quick-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tf-date-quick-item:hover,
+.tf-date-quick-item.is-selected {
+  background: var(--background-modifier-hover);
+}
+
+.tf-qp-label {
+  flex: 1;
+}
+
+.tf-qp-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tf-qp-today {
+  color: #058527;
+}
+
+.tf-qp-tmrw {
+  color: #ad6200;
+}
+
+.tf-qp-weekend {
+  color: #246fe0;
+}
+
+.tf-qp-next {
+  color: #692ec2;
+}
+
+.tf-qp-none {
+  color: var(--text-muted);
+}
+
+.tf-date-cal {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 6px;
+}
+
+.tf-date-cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.tf-date-cal-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tf-date-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+}
+
+.tf-date-cal-wd {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  padding: 2px 0;
+}
+
+.tf-date-cal-day {
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.tf-date-cal-day:hover {
+  background: var(--background-modifier-hover);
+}
+
+.tf-date-cal-day.is-today {
+  font-weight: 700;
+  color: var(--interactive-accent);
+}
+
+.tf-date-cal-day.is-selected {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.tf-date-popover-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 6px;
+}
+
+.tf-date-extra-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+
+.tf-date-extra-input {
+  flex: 1;
+}
+
+.tf-date-custom-rule {
+  width: 100%;
+}
+
+.tf-date-popover-error {
+  font-size: 11.5px;
+  color: var(--text-error, #d1453b);
+}
+
+.tf-date-popover-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 6px;
+}
+
+.tf-detail-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Live Quick Add token highlight & autocomplete */
+.tf-hl-input-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.tf-hl-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  white-space: pre;
+  overflow: hidden;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-family: var(--font-interface);
+  line-height: 1.4;
+  border: 1px solid transparent;
+  color: var(--text-normal);
+}
+
+.tf-hl-backdrop-inline {
+  padding: 6px 8px;
+  font-size: 13.5px;
+}
+
+.tf-hl-input {
+  position: relative;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text-normal);
+  width: 100%;
+}
+
+.tf-hl-input::selection {
+  background: rgba(209, 69, 59, 0.25);
+}
+
+.tf-hl-tok {
+  border-radius: 3px;
+}
+
+.tf-hl-tok.is-date,
+.tf-hl-tok.is-time {
+  background: rgba(209, 69, 59, 0.2);
+}
+
+.tf-hl-tok.is-priority {
+  background: rgba(235, 137, 9, 0.22);
+}
+
+.tf-hl-tok.is-project,
+.tf-hl-tok.is-section {
+  background: rgba(5, 133, 39, 0.2);
+}
+
+.tf-hl-tok.is-label {
+  background: rgba(36, 111, 224, 0.2);
+}
+
+.tf-hl-tok.is-recurrence,
+.tf-hl-tok.is-duration {
+  background: rgba(105, 46, 194, 0.2);
+}
+
+.tf-hl-tok.is-reminder,
+.tf-hl-tok.is-deadline {
+  background: rgba(230, 126, 34, 0.22);
+}
+
+.tf-ac-dropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 70;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.tf-ac-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tf-ac-item:hover,
+.tf-ac-item.is-active {
+  background: var(--background-modifier-hover);
+}
+
+.tf-ac-label {
+  flex: 1;
+}
+
+.tf-ac-detail {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Reminder Notice actions */
+.tf-reminder-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tf-reminder-notice-title {
+  font-weight: 600;
+}
+
+.tf-reminder-notice-sub {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.tf-reminder-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.tf-reminder-notice-btn {
+  padding: 2px 8px;
+  font-size: 11.5px;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.tf-reminder-notice-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.taskflow-preview-chip.is-deadline,
+.tf-chip.is-deadline {
+  color: #e67e22;
+  background: rgba(230, 126, 34, 0.14);
+}
+
+.taskflow-preview-chip.is-duration,
+.tf-chip.is-duration,
+.taskflow-preview-chip.is-reminder,
+.tf-chip.is-reminder {
+  color: #692ec2;
+  background: rgba(105, 46, 194, 0.14);
+}

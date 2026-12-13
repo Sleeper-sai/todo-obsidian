@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { addDays, formatHumanDate, getTodayStr, parseLocalDate } from "../../core/dateUtils";
 import {
   CalendarEvent,
@@ -8,6 +8,7 @@ import {
   TaskItem,
 } from "../../types";
 import { CalendarEventStrip } from "./CalendarEventStrip";
+import { DatePickerPopover } from "./DatePickerPopover";
 import { InlineTaskComposer } from "./InlineTaskComposer";
 import { TaskRow } from "./TaskRow";
 
@@ -46,6 +47,8 @@ interface UpcomingViewProps {
   }) => Promise<void>;
   onSelectLabel: (label: string) => void;
   onSelectProject: (filePath: string) => void;
+  weekStartsOnMonday?: boolean;
+  onRescheduleTasks?: (tasks: TaskItem[], dueDate: string | null) => Promise<void>;
   renderTaskRow?: (task: TaskItem, list: TaskItem[]) => React.ReactNode;
 }
 
@@ -66,8 +69,11 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
   onAddTask,
   onSelectLabel,
   onSelectProject,
+  weekStartsOnMonday = true,
+  onRescheduleTasks,
   renderTaskRow,
 }) => {
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const today = getTodayStr();
   const openTasks = tasks.filter((t) => !t.completed && t.dueDate !== null);
 
@@ -114,13 +120,33 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
             <h3 className="tf-section-title is-overdue">
               Overdue <span className="tf-section-count">{overdue.length}</span>
             </h3>
-            <button
-              type="button"
-              className="tf-reschedule-btn"
-              onClick={() => void rescheduleAllOverdueToday()}
-            >
-              Reschedule to Today
-            </button>
+            <div className="tf-reschedule-wrap">
+              <button
+                type="button"
+                className="tf-reschedule-btn"
+                onClick={() => setRescheduleOpen((v) => !v)}
+              >
+                Reschedule
+              </button>
+              {rescheduleOpen && (
+                <DatePickerPopover
+                  dueDate={today}
+                  weekStartsOnMonday={weekStartsOnMonday}
+                  hideTimeAndRepeat
+                  title={`Reschedule ${overdue.length} overdue`}
+                  onApply={async ({ dueDate }) => {
+                    if (onRescheduleTasks) {
+                      await onRescheduleTasks(overdue, dueDate);
+                    } else {
+                      for (const t of overdue) {
+                        await onUpdate(t, { dueDate });
+                      }
+                    }
+                  }}
+                  onClose={() => setRescheduleOpen(false)}
+                />
+              )}
+            </div>
           </div>
               <div className="tf-task-list">
                 {overdue.map((task) =>

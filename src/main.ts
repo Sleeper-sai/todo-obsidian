@@ -3,6 +3,7 @@ import { CalendarManager } from "./calendar/calendarManager";
 import { QuickAddModal } from "./modals/QuickAddModal";
 import { TaskDetailModal } from "./modals/TaskDetailModal";
 import { TaskflowSettingTab } from "./settings/TaskflowSettingTab";
+import { ReminderScheduler } from "./store/reminderScheduler";
 import { TaskStore } from "./store/taskStore";
 import {
   DEFAULT_SETTINGS,
@@ -16,6 +17,7 @@ export default class TaskflowPlugin extends Plugin {
   settings: TaskflowSettings = DEFAULT_SETTINGS;
   store!: TaskStore;
   calendar!: CalendarManager;
+  reminders!: ReminderScheduler;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -25,6 +27,8 @@ export default class TaskflowPlugin extends Plugin {
       () => this.settings,
       () => this.saveSettings()
     );
+
+    this.reminders = new ReminderScheduler(this.app, this.store);
 
     this.calendar = new CalendarManager(
       this.app,
@@ -113,6 +117,7 @@ export default class TaskflowPlugin extends Plugin {
 
     this.app.workspace.onLayoutReady(() => {
       void this.store.initialize().then(() => {
+        this.reminders.start();
         if (this.settings.calendar.autoSyncOnStartup) {
           void this.calendar.syncAll();
         }
@@ -172,6 +177,7 @@ export default class TaskflowPlugin extends Plugin {
   }
 
   onunload(): void {
+    this.reminders?.dispose();
     this.store?.dispose();
   }
 
