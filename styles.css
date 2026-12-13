@@ -1,7 +1,7 @@
 ﻿/* Taskflow for Obsidian â€” Todoist-inspired local task manager styles */
 
-.taskflow-view-container {
-  padding: 0 !important;
+.workspace-leaf-content .taskflow-view-container {
+  padding: 0;
   height: 100%;
   overflow: hidden;
   display: flex;
@@ -81,13 +81,13 @@
   pointer-events: none;
 }
 
-.tf-search-input {
+.tf-shell .tf-search-box .tf-search-input {
   width: 100%;
-  padding: 6px 10px 6px 28px !important;
-  border-radius: 6px !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  background: var(--background-primary) !important;
-  font-size: 13px !important;
+  padding: 6px 10px 6px 28px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  font-size: 13px;
 }
 
 .tf-nav-group {
@@ -187,9 +187,9 @@
   border: 1px solid var(--background-modifier-border);
 }
 
-.tf-new-project-input {
+.tf-new-project-form .tf-new-project-input {
   width: 100%;
-  font-size: 13px !important;
+  font-size: 13px;
 }
 
 .tf-new-project-actions {
@@ -489,10 +489,11 @@
   color: var(--text-muted);
 }
 
-.tf-checkbox.is-checked {
-  background: var(--text-muted) !important;
-  border-color: var(--text-muted) !important;
-  color: #fff !important;
+.tf-task-row .tf-checkbox.is-checked,
+.tf-board-card .tf-checkbox.is-checked {
+  background: var(--text-muted);
+  border-color: var(--text-muted);
+  color: #fff;
 }
 
 .tf-checkbox.is-checked .tf-checkbox-tick {
@@ -661,14 +662,16 @@
   gap: 8px;
 }
 
-.tf-composer-input {
+.tf-composer-card .tf-composer-input,
+.tf-task-edit-card .tf-composer-input,
+.tf-new-section-form .tf-composer-input {
   width: 100%;
-  border: none !important;
-  background: transparent !important;
-  padding: 4px 2px !important;
-  font-size: 14px !important;
+  border: none;
+  background: transparent;
+  padding: 4px 2px;
+  font-size: 14px;
   font-weight: 500;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 .tf-composer-chips {
@@ -1021,10 +1024,10 @@
   margin: 0;
 }
 
-.taskflow-quickadd-input {
+.taskflow-quickadd-modal .taskflow-quickadd-input {
   width: 100%;
-  font-size: 15px !important;
-  padding: 10px 12px !important;
+  font-size: 15px;
+  padding: 10px 12px;
 }
 
 .taskflow-quickadd-preview {

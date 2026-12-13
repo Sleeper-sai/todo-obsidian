@@ -2,7 +2,7 @@
   "id": "todo-flow",
   "name": "TodoFlow",
   "version": "1.0.0",
-  "minAppVersion": "1.5.0",
+  "minAppVersion": "1.7.2",
   "description": "Local-first Todoist-style task manager with Inbox, Today, Upcoming, Projects, Labels, Kanban boards, recurring tasks, and natural-language Quick Add.",
   "author": "Sai Charan",
   "authorUrl": "https://github.com/Sleeper-sai",

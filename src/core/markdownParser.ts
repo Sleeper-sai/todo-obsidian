@@ -7,7 +7,7 @@ import {
 import { getTodayStr } from "./dateUtils";
 import { computeNextDueDate } from "./recurrence";
 
-const TASK_LINE_REGEX = /^([ \t]*)([-*])[ \t]+\[([ xX\-])\]\s+(.*)$/;
+const TASK_LINE_REGEX = /^([ \t]*)([-*])[ \t]+\[([ xX-])\]\s+(.*)$/;
 const HEADING_REGEX = /^(#{1,6})\s+(.+?)\s*#*$/;
 const FENCE_REGEX = /^[ \t]*(`{3,}|~{3,})/;
 
@@ -15,7 +15,7 @@ const FENCE_REGEX = /^[ \t]*(`{3,}|~{3,})/;
 const DUE_DATE_REGEX = /📅\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?/;
 const TIME_EMOJI_REGEX = /⏰\s*(\d{2}:\d{2})/;
 const COMPLETED_DATE_REGEX = /✅\s*(\d{4}-\d{2}-\d{2})/;
-const RECURRENCE_REGEX = /🔁\s*([^📅✅🔺⏫🔼🔽⏬⏰#\n]+)/;
+const RECURRENCE_REGEX = /🔁\s*([^📅✅🔺⏫🔼🔽⏬⏰#\n]+)/u;
 const PRIORITY_EMOJI_MAP: Record<string, Priority> = {
   "🔺": 1,
   "⏫": 2,
@@ -23,7 +23,7 @@ const PRIORITY_EMOJI_MAP: Record<string, Priority> = {
   "🔽": 4,
 };
 const PRIORITY_TEXT_REGEX = /\[p([1-4])\]/i;
-const TAG_REGEX = /(?:^|\s)#([a-zA-Z0-9_\-/]+)/g;
+const TAG_REGEX = /(?:^|\s)#([a-zA-Z0-9_/-]+)/g;
 
 export interface ParsedFileResult {
   filePath: string;

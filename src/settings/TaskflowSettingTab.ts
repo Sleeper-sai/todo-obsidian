@@ -14,7 +14,7 @@ export class TaskflowSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h2", { text: "TodoFlow — Settings" });
+    new Setting(containerEl).setName("TodoFlow").setHeading();
 
     new Setting(containerEl)
       .setName("Inbox file path")

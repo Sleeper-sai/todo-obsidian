@@ -111,7 +111,7 @@ export default class TaskflowPlugin extends Plugin {
       });
     }
 
-    workspace.revealLeaf(leaf);
+    await workspace.revealLeaf(leaf);
     if (leaf.view instanceof TaskflowItemView) {
       leaf.view.setActiveView(view);
     }
