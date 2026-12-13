@@ -1,11 +1,21 @@
 import React from "react";
 import { addDays, formatHumanDate, getTodayStr, parseLocalDate } from "../../core/dateUtils";
-import { Priority, ProjectInfo, TaskItem } from "../../types";
+import {
+  CalendarEvent,
+  CalendarTodo,
+  Priority,
+  ProjectInfo,
+  TaskItem,
+} from "../../types";
+import { CalendarEventStrip } from "./CalendarEventStrip";
 import { InlineTaskComposer } from "./InlineTaskComposer";
 import { TaskRow } from "./TaskRow";
 
 interface UpcomingViewProps {
   tasks: TaskItem[];
+  calendarEvents: CalendarEvent[];
+  calendarTodos: CalendarTodo[];
+  importedUids: Record<string, string>;
   projects: ProjectInfo[];
   projectNameMap: Map<string, string>;
   confirmBeforeDelete: boolean;
@@ -22,6 +32,8 @@ interface UpcomingViewProps {
   ) => Promise<void>;
   onDelete: (task: TaskItem) => Promise<void>;
   onOpenNote: (task: TaskItem) => Promise<void>;
+  onImportEventAsTask: (event: CalendarEvent) => Promise<void>;
+  onImportTodoAsTask: (todo: CalendarTodo) => Promise<void>;
   onAddTask: (params: {
     title: string;
     dueDate: string | null;
@@ -38,6 +50,9 @@ interface UpcomingViewProps {
 
 export const UpcomingView: React.FC<UpcomingViewProps> = ({
   tasks,
+  calendarEvents,
+  calendarTodos,
+  importedUids,
   projects,
   projectNameMap,
   confirmBeforeDelete,
@@ -45,6 +60,8 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
   onUpdate,
   onDelete,
   onOpenNote,
+  onImportEventAsTask,
+  onImportTodoAsTask,
   onAddTask,
   onSelectLabel,
   onSelectProject,
@@ -126,6 +143,12 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
         const dayTasks = openTasks
           .filter((t) => t.dueDate === dayStr)
           .sort((a, b) => a.priority - b.priority);
+        const dayEvents = calendarEvents.filter(
+          (ev) => ev.startDate <= dayStr && ev.endDate >= dayStr
+        );
+        const dayCalTodos = calendarTodos.filter(
+          (t) => !t.completed && t.dueDate === dayStr
+        );
 
         return (
           <section key={dayStr} className="tf-section-group">
@@ -137,6 +160,13 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
                 )}
               </h3>
             </div>
+            <CalendarEventStrip
+              events={dayEvents}
+              todos={dayCalTodos}
+              importedUids={importedUids}
+              onImportEventAsTask={onImportEventAsTask}
+              onImportTodoAsTask={onImportTodoAsTask}
+            />
             <div className="tf-task-list">
               {dayTasks.map((task) => (
                 <TaskRow

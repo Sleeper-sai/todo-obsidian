@@ -17,6 +17,7 @@ import { ProjectDisplayMode, ViewType } from "../../types";
 
 interface SidebarProps {
   snapshot: TaskStoreSnapshot;
+  calendarCount?: number;
   activeView: ViewType;
   searchQuery: string;
   onSearchChange: (q: string) => void;
@@ -27,6 +28,7 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({
   snapshot,
+  calendarCount = 0,
   activeView,
   searchQuery,
   onSearchChange,
@@ -112,6 +114,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <CalendarDays size={16} className="tf-nav-icon is-upcoming" />
           <span className="tf-nav-label">Upcoming</span>
+        </button>
+
+        <button
+          type="button"
+          className={`tf-nav-item ${activeView.kind === "calendar" ? "is-active" : ""}`}
+          onClick={() => onSelectView({ kind: "calendar" })}
+        >
+          <Calendar size={16} className="tf-nav-icon is-inbox" />
+          <span className="tf-nav-label">Calendar</span>
+          {calendarCount > 0 && (
+            <span className="tf-nav-count">{calendarCount}</span>
+          )}
         </button>
 
         <button

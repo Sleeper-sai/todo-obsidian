@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  Calendar,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -9,11 +10,20 @@ import {
   List,
   Menu,
   Plus,
+  RefreshCw,
 } from "lucide-react";
 import type TaskflowPlugin from "../main";
-import { getTodayStr } from "../core/dateUtils";
+import { CalendarSnapshot } from "../calendar/calendarManager";
+import { formatHumanDate, getTodayStr } from "../core/dateUtils";
 import { TaskStoreSnapshot } from "../store/taskStore";
-import { Priority, TaskItem, ViewType } from "../types";
+import {
+  CalendarEvent,
+  CalendarTodo,
+  Priority,
+  TaskItem,
+  ViewType,
+} from "../types";
+import { CalendarEventStrip } from "./components/CalendarEventStrip";
 import { InlineTaskComposer } from "./components/InlineTaskComposer";
 import { KanbanBoard } from "./components/KanbanBoard";
 import { Sidebar } from "./components/Sidebar";
@@ -32,6 +42,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
   const [snapshot, setSnapshot] = useState<TaskStoreSnapshot>(() =>
     plugin.store.getSnapshot()
   );
+  const [calSnapshot, setCalSnapshot] = useState<CalendarSnapshot>(() =>
+    plugin.calendar.getSnapshot()
+  );
   const [activeView, setActiveView] = useState<ViewType>(initialView);
   const [searchQuery, setSearchQuery] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<Priority | "all">("all");
@@ -42,6 +55,10 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
 
   useEffect(() => {
     return plugin.store.subscribe(setSnapshot);
+  }, [plugin]);
+
+  useEffect(() => {
+    return plugin.calendar.subscribe(setCalSnapshot);
   }, [plugin]);
 
   useEffect(() => {
@@ -116,6 +133,15 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     filePath: string | null;
     section: string | null;
   }) => plugin.store.addTask(params);
+  const handleImportEventAsTask = (event: CalendarEvent) =>
+    plugin.calendar.importEventAsTask(event);
+  const handleImportTodoAsTask = (todo: CalendarTodo) =>
+    plugin.calendar.importTodoAsTask(todo);
+
+  const visibleCalendarTodos = plugin.settings.calendar.showCalendarTasksInViews
+    ? calSnapshot.todos
+    : [];
+  const importedUids = plugin.settings.calendar.importedUids;
 
   const activeProject =
     activeView.kind === "project"
@@ -134,6 +160,8 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         return "Today";
       case "upcoming":
         return "Upcoming";
+      case "calendar":
+        return "Calendar";
       case "filters":
         return "Filters & Labels";
       case "priority":
@@ -234,6 +262,16 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         filtered.filter((t) => t.dueDate === today || t.completed)
       );
 
+      const todayEvents = calSnapshot.events.filter(
+        (ev) => ev.startDate <= today && ev.endDate >= today
+      );
+      const todayCalTodos = visibleCalendarTodos.filter(
+        (t) =>
+          (showCompleted || !t.completed) &&
+          t.dueDate !== null &&
+          t.dueDate <= today
+      );
+
       const rescheduleAll = async () => {
         for (const t of overdue) {
           await handleUpdate(t, { dueDate: today });
@@ -242,6 +280,26 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
 
       return (
         <>
+          {(todayEvents.length > 0 || todayCalTodos.length > 0) && (
+            <section className="tf-section-group">
+              <div className="tf-section-header">
+                <h3 className="tf-section-title">
+                  Calendar{" "}
+                  <span className="tf-section-count">
+                    {todayEvents.length + todayCalTodos.length}
+                  </span>
+                </h3>
+              </div>
+              <CalendarEventStrip
+                events={todayEvents}
+                todos={todayCalTodos}
+                importedUids={importedUids}
+                onImportEventAsTask={handleImportEventAsTask}
+                onImportTodoAsTask={handleImportTodoAsTask}
+              />
+            </section>
+          )}
+
           {overdue.length > 0 && (
             <section className="tf-section-group">
               <div className="tf-section-header">
@@ -331,6 +389,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       return (
         <UpcomingView
           tasks={snapshot.tasks.filter(filterTask)}
+          calendarEvents={calSnapshot.events}
+          calendarTodos={visibleCalendarTodos}
+          importedUids={importedUids}
           projects={snapshot.projects}
           projectNameMap={projectNameMap}
           confirmBeforeDelete={plugin.settings.confirmBeforeDelete}
@@ -338,12 +399,87 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           onUpdate={handleUpdate}
           onDelete={handleDelete}
           onOpenNote={handleOpenNote}
+          onImportEventAsTask={handleImportEventAsTask}
+          onImportTodoAsTask={handleImportTodoAsTask}
           onAddTask={handleAddTask}
           onSelectLabel={(lbl) => setActiveView({ kind: "label", label: lbl })}
           onSelectProject={(fp) =>
             setActiveView({ kind: "project", filePath: fp })
           }
         />
+      );
+    }
+
+    if (activeView.kind === "calendar") {
+      if (calSnapshot.activeSourceCount === 0) {
+        return (
+          <div className="tf-empty-state">
+            <Calendar size={32} className="tf-empty-icon" />
+            <p>
+              No calendar sources configured yet. Add a Google or Outlook .ics
+              link or local .ics folder in Settings → TodoFlow.
+            </p>
+          </div>
+        );
+      }
+
+      const eventsByDate = new Map<string, CalendarEvent[]>();
+      for (const ev of calSnapshot.events) {
+        const list = eventsByDate.get(ev.startDate) ?? [];
+        list.push(ev);
+        eventsByDate.set(ev.startDate, list);
+      }
+      const dates = Array.from(eventsByDate.keys()).sort();
+      const calTodos = calSnapshot.todos.filter(
+        (t) => showCompleted || !t.completed
+      );
+
+      return (
+        <div className="tf-calendar-view">
+          {calTodos.length > 0 && (
+            <section className="tf-section-group">
+              <div className="tf-section-header">
+                <h3 className="tf-section-title">
+                  Calendar Tasks (VTODO){" "}
+                  <span className="tf-section-count">{calTodos.length}</span>
+                </h3>
+              </div>
+              <CalendarEventStrip
+                events={[]}
+                todos={calTodos}
+                importedUids={importedUids}
+                onImportEventAsTask={handleImportEventAsTask}
+                onImportTodoAsTask={handleImportTodoAsTask}
+              />
+            </section>
+          )}
+
+          {dates.length === 0 ? (
+            <div className="tf-empty-state">
+              <Calendar size={32} className="tf-empty-icon" />
+              <p>No calendar events in the current window (-7 to +30 days).</p>
+            </div>
+          ) : (
+            dates.map((dateStr) => {
+              const evs = eventsByDate.get(dateStr) ?? [];
+              return (
+                <section key={dateStr} className="tf-section-group">
+                  <div className="tf-section-header">
+                    <h3 className="tf-section-title">
+                      {formatHumanDate(dateStr, today)} ({dateStr})
+                      <span className="tf-section-count">{evs.length}</span>
+                    </h3>
+                  </div>
+                  <CalendarEventStrip
+                    events={evs}
+                    importedUids={importedUids}
+                    onImportEventAsTask={handleImportEventAsTask}
+                  />
+                </section>
+              );
+            })
+          )}
+        </div>
       );
     }
 
@@ -540,6 +676,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       {sidebarOpen && (
         <Sidebar
           snapshot={snapshot}
+          calendarCount={calSnapshot.events.length + calSnapshot.todos.filter((t) => !t.completed).length}
           activeView={activeView}
           searchQuery={searchQuery}
           onSearchChange={(q) => setSearchQuery(q)}
@@ -582,6 +719,32 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           </div>
 
           <div className="tf-header-right">
+            {calSnapshot.activeSourceCount > 0 && (
+              <button
+                type="button"
+                className={`tf-toolbar-btn ${
+                  calSnapshot.isSyncing ? "is-syncing" : ""
+                }`}
+                onClick={() => void plugin.calendar.syncAll()}
+                disabled={calSnapshot.isSyncing}
+                title={
+                  calSnapshot.lastError
+                    ? `Calendar warning: ${calSnapshot.lastError}`
+                    : calSnapshot.lastSyncedAt
+                      ? `Last refreshed ${new Date(
+                          calSnapshot.lastSyncedAt
+                        ).toLocaleTimeString()}`
+                      : "Refresh calendars"
+                }
+              >
+                <RefreshCw
+                  size={14}
+                  className={calSnapshot.isSyncing ? "tf-spin" : ""}
+                />
+                <span>{calSnapshot.isSyncing ? "Syncing..." : "Refresh"}</span>
+              </button>
+            )}
+
             <select
               className="tf-toolbar-select"
               value={priorityFilter}

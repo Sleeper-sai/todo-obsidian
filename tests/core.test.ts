@@ -10,6 +10,8 @@ import {
 } from "../src/core/markdownParser";
 import { computeNextDueDate } from "../src/core/recurrence";
 import { parseQuickAdd } from "../src/core/quickAddParser";
+import { parseIcsContent } from "../src/calendar/icsParser";
+import { CalendarSourceConfig } from "../src/types";
 
 describe("Markdown Parser & Mutator", () => {
   it("parses sections, tasks, subtasks, priorities, labels, dates, and recurrence", () => {
@@ -160,5 +162,90 @@ describe("Quick Add NLP Parser", () => {
     expect(parsed.labels).toEqual(["ops"]);
     expect(parsed.priority).toBe(2);
     expect(parsed.dueDate).toBe("2026-12-16");
+  });
+});
+
+describe("ICS Calendar Parser (VEVENT & VTODO)", () => {
+  const sampleSource: CalendarSourceConfig = {
+    id: "src-1",
+    name: "Google Work",
+    kind: "url",
+    provider: "google",
+    location: "https://example.com/cal.ics",
+    enabled: true,
+  };
+
+  it("parses VEVENT all-day, recurring RRULE with EXDATE, and VTODO tasks", () => {
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:evt-allday",
+      "DTSTART;VALUE=DATE:20261214",
+      "DTEND;VALUE=DATE:20261215",
+      "SUMMARY:Company Holiday\\, Observed",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:evt-standup",
+      "DTSTART:20261214T093000",
+      "DTEND:20261214T100000",
+      "SUMMARY:Morning",
+      "  Standup",
+      "LOCATION:Room 101",
+      "RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4",
+      "EXDATE:20261216T093000",
+      "END:VEVENT",
+      "BEGIN:VTODO",
+      "UID:todo-1",
+      "SUMMARY:Submit quarterly report",
+      "DUE:20261215T170000",
+      "PRIORITY:1",
+      "CATEGORIES:work,finance",
+      "STATUS:NEEDS-ACTION",
+      "END:VTODO",
+      "BEGIN:VTODO",
+      "UID:todo-2",
+      "SUMMARY:Archive old notes",
+      "STATUS:COMPLETED",
+      "COMPLETED:20261212T120000Z",
+      "END:VTODO",
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    const parsed = parseIcsContent(
+      ics,
+      sampleSource,
+      "2026-12-13",
+      "2026-12-28"
+    );
+
+    const holiday = parsed.events.find(
+      (e) => e.title === "Company Holiday, Observed"
+    );
+    expect(holiday?.isAllDay).toBe(true);
+    expect(holiday?.startDate).toBe("2026-12-14");
+    expect(holiday?.endDate).toBe("2026-12-14");
+
+    const standups = parsed.events.filter(
+      (e) => e.title === "Morning Standup"
+    );
+    expect(standups.map((s) => s.startDate)).toEqual([
+      "2026-12-14",
+      "2026-12-21",
+      "2026-12-23",
+    ]);
+    expect(standups[0].startTime).toBe("09:30");
+    expect(standups[0].location).toBe("Room 101");
+
+    expect(parsed.todos).toHaveLength(2);
+    expect(parsed.todos[0].title).toBe("Submit quarterly report");
+    expect(parsed.todos[0].dueDate).toBe("2026-12-15");
+    expect(parsed.todos[0].dueTime).toBe("17:00");
+    expect(parsed.todos[0].priority).toBe(1);
+    expect(parsed.todos[0].labels).toEqual(["work", "finance"]);
+    expect(parsed.todos[0].completed).toBe(false);
+
+    expect(parsed.todos[1].title).toBe("Archive old notes");
+    expect(parsed.todos[1].completed).toBe(true);
   });
 });

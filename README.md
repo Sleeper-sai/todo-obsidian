@@ -11,6 +11,7 @@ A 100% local-first, Todoist-style task manager plugin for Obsidian built directl
   - [Inbox](#inbox)
   - [Today](#today)
   - [Upcoming](#upcoming)
+  - [Calendar (Google, Microsoft & Local)](#calendar-google-microsoft--local)
   - [Filters & Labels](#filters--labels)
   - [Projects (List & Kanban Board)](#projects-list--kanban-board)
 - [Natural-Language Quick Add](#natural-language-quick-add)
@@ -51,6 +52,15 @@ A 100% local-first, Todoist-style task manager plugin for Obsidian built directl
 
 - Shows an **Overdue** section (with **Reschedule to Today**), followed by a **14-day day-by-day agenda** (`Dec 13 · Today · Sunday`, `Dec 14 · Tomorrow · Monday`, etc.), and a **Later** section for tasks scheduled further out.
 - Each day includes an inline **+ Add task** button pre-filled with that day's date.
+
+### Calendar (Google, Microsoft & Local)
+
+- Pulls calendar **events (`VEVENT`)** and **tasks (`VTODO`)** into **Today**, **Upcoming**, and the dedicated **Calendar** view without requiring Google Cloud or Microsoft Entra ID app registration.
+- Supports three source types under **Settings → TodoFlow**:
+  - **ICS URL**: Google Calendar *Secret address in iCal format* (`.ics`), Microsoft Outlook *Published ICS link*, or a local ICS server (`http://localhost:...`).
+  - **Local file or folder (Desktop)**: Local `.ics` file or directory of `.ics` files (e.g. Thunderbird or `vdirsyncer` sync folder).
+  - **Vault file or folder**: `.ics` files inside your Obsidian vault (auto-refreshes when modified).
+- Supports `RRULE` recurring event expansion, `EXDATE` exclusions, UTC & Windows/IANA timezones, and one-click **Import** into your Markdown tasks with duplicate tracking.
 
 ### Filters & Labels
 

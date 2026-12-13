@@ -4,12 +4,69 @@ export type ViewType =
   | { kind: "inbox" }
   | { kind: "today" }
   | { kind: "upcoming" }
+  | { kind: "calendar" }
   | { kind: "filters" }
   | { kind: "priority"; priority: Priority }
   | { kind: "label"; label: string }
   | { kind: "project"; filePath: string };
 
 export type ProjectDisplayMode = "list" | "board";
+
+export type CalendarSourceKind = "url" | "local_path" | "vault_path";
+export type CalendarProviderLabel = "google" | "microsoft" | "local";
+
+export interface CalendarSourceConfig {
+  id: string;
+  name: string;
+  kind: CalendarSourceKind;
+  provider: CalendarProviderLabel;
+  /** .ics URL (Google/Outlook secret iCal link or local server), local disk path, or vault path */
+  location: string;
+  color?: string;
+  enabled: boolean;
+}
+
+export interface CalendarEvent {
+  id: string;
+  uid: string;
+  sourceId: string;
+  provider: CalendarProviderLabel;
+  calendarName: string;
+  title: string;
+  startDate: string; // YYYY-MM-DD
+  startTime: string | null; // HH:mm or null for all-day
+  endDate: string; // YYYY-MM-DD
+  endTime: string | null;
+  isAllDay: boolean;
+  location?: string;
+  description?: string;
+  htmlLink?: string;
+  color?: string;
+}
+
+export interface CalendarTodo {
+  id: string;
+  uid: string;
+  sourceId: string;
+  provider: CalendarProviderLabel;
+  calendarName: string;
+  title: string;
+  dueDate: string | null;
+  dueTime: string | null;
+  priority: Priority;
+  completed: boolean;
+  completedDate: string | null;
+  labels: string[];
+  description?: string;
+  color?: string;
+}
+
+export interface CalendarSettings {
+  sources: CalendarSourceConfig[];
+  autoSyncOnStartup: boolean;
+  showCalendarTasksInViews: boolean;
+  importedUids: Record<string, string>;
+}
 
 export interface TaskItem {
   /** Stable identifier derived from filePath + lineNumber (for React keys / selection) */
@@ -92,6 +149,7 @@ export interface TaskflowSettings {
   confirmBeforeDelete: boolean;
   /** Map of project filePath -> preferred display mode ('list' | 'board') */
   projectViewModes: Record<string, ProjectDisplayMode>;
+  calendar: CalendarSettings;
 }
 
 export const DEFAULT_SETTINGS: TaskflowSettings = {
@@ -103,4 +161,10 @@ export const DEFAULT_SETTINGS: TaskflowSettings = {
   weekStartsOnMonday: true,
   confirmBeforeDelete: true,
   projectViewModes: {},
+  calendar: {
+    sources: [],
+    autoSyncOnStartup: true,
+    showCalendarTasksInViews: true,
+    importedUids: {},
+  },
 };

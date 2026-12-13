@@ -1082,3 +1082,150 @@
   font-size: 11.5px;
   color: var(--text-muted);
 }
+
+/* ---------------- Calendar Events & VTODO Strip ---------------- */
+.tf-cal-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.tf-cal-event-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid #246fe0;
+}
+
+.tf-cal-event-card.is-google {
+  border-left-color: #4285f4;
+}
+
+.tf-cal-event-card.is-microsoft {
+  border-left-color: #0078d4;
+}
+
+.tf-cal-event-card.is-local {
+  border-left-color: #8b5cf6;
+}
+
+.tf-cal-event-card.is-completed .tf-cal-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.tf-cal-event-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tf-cal-event-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.tf-cal-provider-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.tf-cal-provider-pill.is-google {
+  background: rgba(66, 133, 244, 0.14);
+  color: #4285f4;
+}
+
+.tf-cal-provider-pill.is-microsoft {
+  background: rgba(0, 120, 212, 0.14);
+  color: #0078d4;
+}
+
+.tf-cal-provider-pill.is-local {
+  background: rgba(139, 92, 246, 0.14);
+  color: #8b5cf6;
+}
+
+.tf-cal-time {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tf-cal-title {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.tf-cal-synced-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(5, 133, 39, 0.14);
+  color: #058527;
+  font-weight: 500;
+}
+
+.tf-cal-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tf-cal-location {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tf-cal-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tf-spin {
+  animation: tf-rotate 0.9s linear infinite;
+}
+
+@keyframes tf-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.tf-settings-guide {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.tf-settings-guide p {
+  margin: 0 0 6px;
+}
+
+.tf-settings-guide ul {
+  margin: 0;
+  padding-left: 18px;
+}

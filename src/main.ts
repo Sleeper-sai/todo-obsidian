@@ -1,4 +1,5 @@
-import { Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { CalendarManager } from "./calendar/calendarManager";
 import { QuickAddModal } from "./modals/QuickAddModal";
 import { TaskflowSettingTab } from "./settings/TaskflowSettingTab";
 import { TaskStore } from "./store/taskStore";
@@ -8,6 +9,7 @@ import { TASKFLOW_VIEW_TYPE, TaskflowItemView } from "./views/TaskflowItemView";
 export default class TaskflowPlugin extends Plugin {
   settings: TaskflowSettings = DEFAULT_SETTINGS;
   store!: TaskStore;
+  calendar!: CalendarManager;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -16,6 +18,13 @@ export default class TaskflowPlugin extends Plugin {
       this.app,
       () => this.settings,
       () => this.saveSettings()
+    );
+
+    this.calendar = new CalendarManager(
+      this.app,
+      () => this.settings,
+      () => this.saveSettings(),
+      this.store
     );
 
     this.registerView(
@@ -46,6 +55,12 @@ export default class TaskflowPlugin extends Plugin {
     });
 
     this.addCommand({
+      id: "open-taskflow-calendar",
+      name: "Open Calendar view",
+      callback: () => void this.activateView({ kind: "calendar" }),
+    });
+
+    this.addCommand({
       id: "quick-add-task",
       name: "Quick Add Task",
       callback: () => {
@@ -53,17 +68,41 @@ export default class TaskflowPlugin extends Plugin {
       },
     });
 
+    this.addCommand({
+      id: "sync-calendars",
+      name: "Refresh Google, Outlook & Local Calendars",
+      callback: async () => {
+        new Notice("Refreshing calendars...");
+        await this.calendar.syncAll();
+        const err = this.calendar.getSnapshot().lastError;
+        if (err) {
+          new Notice(`Calendar refresh warning: ${err}`);
+        } else {
+          new Notice("Calendars refreshed.");
+        }
+      },
+    });
+
     this.addSettingTab(new TaskflowSettingTab(this.app, this));
 
-    // Wait until workspace layout is ready so vault files are indexed
     this.app.workspace.onLayoutReady(() => {
-      void this.store.initialize();
+      void this.store.initialize().then(() => {
+        if (this.settings.calendar.autoSyncOnStartup) {
+          void this.calendar.syncAll();
+        }
+      });
     });
 
     this.registerEvent(
       this.app.vault.on("create", (file) => {
         if (file instanceof TFile) {
           void this.store.handleFileCreatedOrModified(file);
+          if (
+            file.extension === "ics" &&
+            this.calendar.isVaultIcsSource(file.path)
+          ) {
+            void this.calendar.syncAll();
+          }
         }
       })
     );
@@ -72,6 +111,12 @@ export default class TaskflowPlugin extends Plugin {
       this.app.vault.on("modify", (file) => {
         if (file instanceof TFile) {
           void this.store.handleFileCreatedOrModified(file);
+          if (
+            file.extension === "ics" &&
+            this.calendar.isVaultIcsSource(file.path)
+          ) {
+            void this.calendar.syncAll();
+          }
         }
       })
     );
@@ -79,6 +124,9 @@ export default class TaskflowPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("delete", (file) => {
         this.store.handleFileDeleted(file.path);
+        if (this.calendar.isVaultIcsSource(file.path)) {
+          void this.calendar.syncAll();
+        }
       })
     );
 
@@ -86,6 +134,12 @@ export default class TaskflowPlugin extends Plugin {
       this.app.vault.on("rename", (file, oldPath) => {
         if (file instanceof TFile) {
           void this.store.handleFileRenamed(file, oldPath);
+          if (
+            this.calendar.isVaultIcsSource(file.path) ||
+            this.calendar.isVaultIcsSource(oldPath)
+          ) {
+            void this.calendar.syncAll();
+          }
         }
       })
     );
@@ -119,7 +173,25 @@ export default class TaskflowPlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const loaded = (await this.loadData()) as Partial<TaskflowSettings> | null;
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded ?? {});
+    this.settings = {
+      ...DEFAULT_SETTINGS,
+      ...(loaded ?? {}),
+      projectViewModes: {
+        ...DEFAULT_SETTINGS.projectViewModes,
+        ...(loaded?.projectViewModes ?? {}),
+      },
+      calendar: {
+        ...DEFAULT_SETTINGS.calendar,
+        ...(loaded?.calendar ?? {}),
+        sources: Array.isArray(loaded?.calendar?.sources)
+          ? loaded.calendar.sources
+          : DEFAULT_SETTINGS.calendar.sources,
+        importedUids: {
+          ...DEFAULT_SETTINGS.calendar.importedUids,
+          ...(loaded?.calendar?.importedUids ?? {}),
+        },
+      },
+    };
   }
 
   async saveSettings(): Promise<void> {
