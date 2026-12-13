@@ -55,6 +55,9 @@ A 100% local-first, Todoist-style task manager plugin for Obsidian built directl
 
 ### Calendar (Google, Microsoft & Local)
 
+- **Collapsible Sidebar Mini-Calendar & Date Filter**:
+  - Expandable/collapsible monthly calendar at the bottom of the sidebar showing indicator dots for days with scheduled tasks (red) and calendar events/holidays (blue).
+  - Click any date to filter tasks and calendar events to that day; click again or click the active date pill in the header to clear.
 - **Built-in India Holidays & Festivals (Google Public Calendar)**:
   - Connects automatically (zero authentication) to Google Calendar's official public `Holidays in India` feed (`Public holidays` + `Festivals / Observances`) across the next 365 days.
   - Configure under **Settings → TodoFlow → India Holidays & Festivals**:

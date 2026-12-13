@@ -11,6 +11,7 @@ import {
   Menu,
   Plus,
   RefreshCw,
+  X,
 } from "lucide-react";
 import type TaskflowPlugin from "../main";
 import { CalendarSnapshot } from "../calendar/calendarManager";
@@ -47,6 +48,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
   );
   const [activeView, setActiveView] = useState<ViewType>(initialView);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [priorityFilter, setPriorityFilter] = useState<Priority | "all">("all");
   const [showCompleted, setShowCompleted] = useState(
     plugin.settings.showCompletedInViews
@@ -78,6 +80,9 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
 
   const filterTask = (task: TaskItem): boolean => {
     if (!showCompleted && task.completed) return false;
+    if (selectedDate && task.dueDate !== selectedDate) {
+      return false;
+    }
     if (priorityFilter !== "all" && task.priority !== priorityFilter) {
       return false;
     }
@@ -219,7 +224,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           <InlineTaskComposer
             projects={snapshot.projects}
             defaultFilePath={options?.defaultFilePath ?? null}
-            defaultDueDate={options?.defaultDueDate ?? null}
+            defaultDueDate={selectedDate ?? options?.defaultDueDate ?? null}
             defaultLabel={options?.defaultLabel ?? null}
             onAdd={handleAddTask}
           />
@@ -237,6 +242,88 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       return renderTaskList(snapshot.tasks, {
         emptyMessage: `No tasks matching "${searchQuery}".`,
       });
+    }
+
+    if (
+      selectedDate &&
+      (activeView.kind === "today" ||
+        activeView.kind === "upcoming" ||
+        activeView.kind === "calendar")
+    ) {
+      const dateEvents = calSnapshot.events.filter(
+        (ev) => ev.startDate <= selectedDate && ev.endDate >= selectedDate
+      );
+      const dateCalTodos = visibleCalendarTodos.filter(
+        (t) => (showCompleted || !t.completed) && t.dueDate === selectedDate
+      );
+      const dateTasks = sortTasks(snapshot.tasks.filter(filterTask));
+
+      return (
+        <>
+          {(dateEvents.length > 0 || dateCalTodos.length > 0) && (
+            <section className="tf-section-group">
+              <div className="tf-section-header">
+                <h3 className="tf-section-title">
+                  Calendar{" "}
+                  <span className="tf-section-count">
+                    {dateEvents.length + dateCalTodos.length}
+                  </span>
+                </h3>
+              </div>
+              <CalendarEventStrip
+                events={dateEvents}
+                todos={dateCalTodos}
+                importedUids={importedUids}
+                onImportEventAsTask={handleImportEventAsTask}
+                onImportTodoAsTask={handleImportTodoAsTask}
+              />
+            </section>
+          )}
+
+          <section className="tf-section-group">
+            <div className="tf-section-header">
+              <h3 className="tf-section-title">
+                Tasks for {formatHumanDate(selectedDate, today)} ({selectedDate})
+                <span className="tf-section-count">{dateTasks.length}</span>
+              </h3>
+            </div>
+            {dateTasks.length === 0 ? (
+              <div className="tf-empty-state">
+                <CheckCircle2 size={32} className="tf-empty-icon" />
+                <p>No tasks scheduled for {formatHumanDate(selectedDate, today)}.</p>
+              </div>
+            ) : (
+              <div className="tf-task-list">
+                {dateTasks.map((task) => (
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    projectName={projectNameMap.get(task.filePath)}
+                    confirmBeforeDelete={plugin.settings.confirmBeforeDelete}
+                    onToggle={handleToggle}
+                    onUpdate={handleUpdate}
+                    onDelete={handleDelete}
+                    onOpenNote={handleOpenNote}
+                    onSelectLabel={(lbl) =>
+                      setActiveView({ kind: "label", label: lbl })
+                    }
+                    onSelectProject={(fp) =>
+                      setActiveView({ kind: "project", filePath: fp })
+                    }
+                  />
+                ))}
+              </div>
+            )}
+            <div className="tf-composer-wrapper">
+              <InlineTaskComposer
+                projects={snapshot.projects}
+                defaultDueDate={selectedDate}
+                onAdd={handleAddTask}
+              />
+            </div>
+          </section>
+        </>
+      );
     }
 
     if (activeView.kind === "inbox") {
@@ -588,6 +675,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
             project={activeProject}
             allProjects={snapshot.projects}
             showCompleted={showCompleted}
+            selectedDate={selectedDate}
             onToggle={handleToggle}
             onDelete={handleDelete}
             onOpenNote={handleOpenNote}
@@ -645,6 +733,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
                   projects={snapshot.projects}
                   defaultFilePath={activeProject.filePath}
                   defaultSection={sec.headingLine !== null ? sec.name : null}
+                  defaultDueDate={selectedDate}
                   compact
                   onAdd={handleAddTask}
                 />
@@ -676,10 +765,15 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       {sidebarOpen && (
         <Sidebar
           snapshot={snapshot}
+          calendarEvents={calSnapshot.events}
+          calendarTodos={visibleCalendarTodos}
           calendarCount={calSnapshot.events.length + calSnapshot.todos.filter((t) => !t.completed).length}
+          selectedDate={selectedDate}
+          weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
           activeView={activeView}
           searchQuery={searchQuery}
           onSearchChange={(q) => setSearchQuery(q)}
+          onSelectDate={(d) => setSelectedDate(d)}
           onSelectView={(v) => {
             setSearchQuery("");
             setPriorityFilter("all");
@@ -707,7 +801,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
               <Menu size={18} />
             </button>
             <h1 className="tf-header-title">{renderHeaderTitle()}</h1>
-            {activeView.kind === "today" && (
+            {activeView.kind === "today" && !selectedDate && (
               <span className="tf-header-subtitle">
                 {new Date().toLocaleDateString(undefined, {
                   weekday: "short",
@@ -715,6 +809,20 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
                   day: "numeric",
                 })}
               </span>
+            )}
+            {selectedDate && (
+              <button
+                type="button"
+                className="tf-date-filter-pill"
+                onClick={() => setSelectedDate(null)}
+                title="Clear date filter"
+              >
+                <Calendar size={12} />
+                <span>
+                  {formatHumanDate(selectedDate, today)} ({selectedDate})
+                </span>
+                <X size={12} />
+              </button>
             )}
           </div>
 

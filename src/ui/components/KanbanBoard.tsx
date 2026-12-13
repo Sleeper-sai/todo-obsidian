@@ -16,6 +16,7 @@ interface KanbanBoardProps {
   project: ProjectInfo;
   allProjects: ProjectInfo[];
   showCompleted: boolean;
+  selectedDate?: string | null;
   onToggle: (task: TaskItem) => Promise<void>;
   onDelete: (task: TaskItem) => Promise<void>;
   onOpenNote: (task: TaskItem) => Promise<void>;
@@ -41,6 +42,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   project,
   allProjects,
   showCompleted,
+  selectedDate = null,
   onToggle,
   onDelete,
   onOpenNote,
@@ -90,11 +92,18 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         const colKey = sec.headingLine !== null ? sec.name : "__NO_SECTION__";
         const targetSectionName = sec.headingLine !== null ? sec.name : null;
         const colTasks = sec.tasks.filter(
-          (t) => (showCompleted || !t.completed) && t.parentId === null
+          (t) =>
+            (showCompleted || !t.completed) &&
+            t.parentId === null &&
+            (!selectedDate || t.dueDate === selectedDate)
         );
         const childMap = new Map<string, TaskItem[]>();
         for (const t of sec.tasks) {
-          if (t.parentId && (showCompleted || !t.completed)) {
+          if (
+            t.parentId &&
+            (showCompleted || !t.completed) &&
+            (!selectedDate || t.dueDate === selectedDate)
+          ) {
             const list = childMap.get(t.parentId) ?? [];
             list.push(t);
             childMap.set(t.parentId, list);
@@ -228,6 +237,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 projects={allProjects}
                 defaultFilePath={project.filePath}
                 defaultSection={targetSectionName}
+                defaultDueDate={selectedDate}
                 compact
                 placeholder="Add task to column..."
                 onAdd={onAddTask}

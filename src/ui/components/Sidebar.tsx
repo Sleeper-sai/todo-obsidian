@@ -13,14 +13,25 @@ import {
   Tag,
 } from "lucide-react";
 import { TaskStoreSnapshot } from "../../store/taskStore";
-import { ProjectDisplayMode, ViewType } from "../../types";
+import {
+  CalendarEvent,
+  CalendarTodo,
+  ProjectDisplayMode,
+  ViewType,
+} from "../../types";
+import { MiniCalendar } from "./MiniCalendar";
 
 interface SidebarProps {
   snapshot: TaskStoreSnapshot;
+  calendarEvents?: CalendarEvent[];
+  calendarTodos?: CalendarTodo[];
   calendarCount?: number;
+  selectedDate: string | null;
+  weekStartsOnMonday: boolean;
   activeView: ViewType;
   searchQuery: string;
   onSearchChange: (q: string) => void;
+  onSelectDate: (dateStr: string | null) => void;
   onSelectView: (view: ViewType) => void;
   onOpenQuickAdd: () => void;
   onCreateProject: (name: string, mode: ProjectDisplayMode) => Promise<void>;
@@ -28,10 +39,15 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({
   snapshot,
+  calendarEvents = [],
+  calendarTodos = [],
   calendarCount = 0,
+  selectedDate,
+  weekStartsOnMonday,
   activeView,
   searchQuery,
   onSearchChange,
+  onSelectDate,
   onSelectView,
   onOpenQuickAdd,
   onCreateProject,
@@ -247,6 +263,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
       )}
+
+      <div className="tf-sidebar-spacer" />
+
+      <MiniCalendar
+        tasks={snapshot.tasks}
+        calendarEvents={calendarEvents}
+        calendarTodos={calendarTodos}
+        selectedDate={selectedDate}
+        weekStartsOnMonday={weekStartsOnMonday}
+        onSelectDate={onSelectDate}
+      />
     </aside>
   );
 };

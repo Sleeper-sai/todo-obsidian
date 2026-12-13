@@ -1247,3 +1247,179 @@
   padding: 6px 12px;
   background: var(--background-secondary);
 }
+
+/* ---------------- Collapsible Sidebar Mini-Calendar ---------------- */
+.tf-sidebar-spacer {
+  flex: 1;
+}
+
+.tf-mini-cal {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tf-mini-cal-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tf-mini-cal-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.tf-mini-cal-toggle:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.tf-mini-cal-active-pill,
+.tf-date-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(220, 76, 62, 0.45);
+  background: rgba(220, 76, 62, 0.14);
+  color: #dc4c3e;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tf-mini-cal-active-pill:hover,
+.tf-date-filter-pill:hover {
+  background: rgba(220, 76, 62, 0.22);
+}
+
+.tf-mini-cal-body {
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tf-mini-cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tf-mini-cal-month-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 3px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.tf-mini-cal-month-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.tf-mini-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+.tf-mini-cal-wd {
+  padding: 2px 0;
+}
+
+.tf-mini-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.tf-mini-cal-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tf-mini-cal-day:hover {
+  background: var(--background-modifier-hover);
+}
+
+.tf-mini-cal-day.is-outside {
+  color: var(--text-faint);
+}
+
+.tf-mini-cal-day.is-today {
+  border-color: #dc4c3e;
+  color: #dc4c3e;
+  font-weight: 700;
+}
+
+.tf-mini-cal-day.is-selected {
+  background: #dc4c3e;
+  border-color: #dc4c3e;
+  color: #fff;
+  font-weight: 700;
+}
+
+.tf-mini-cal-num {
+  line-height: 1;
+}
+
+.tf-mini-cal-dots {
+  display: flex;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.tf-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+
+.tf-dot.is-task {
+  background: #dc4c3e;
+}
+
+.tf-dot.is-event {
+  background: #4285f4;
+}
+
+.tf-mini-cal-day.is-selected .tf-dot {
+  background: #fff;
+}
