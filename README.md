@@ -1,45 +1,239 @@
 # Taskflow for Obsidian
 
-A 100% local-first, Todoist-inspired task manager inside Obsidian built on plain Markdown checkboxes across your vault.
+A 100% local-first, Todoist-style task manager plugin for Obsidian built directly on top of plain Markdown checkboxes across your vault. Every task, project, section, label, priority, and recurrence rule lives in standard Markdown files—no external server, no proprietary database, and full compatibility with Obsidian Tasks emoji conventions.
 
-## Features
+---
 
-- **Vault-wide Markdown Sync**: Scans `- [ ]` and `* [ ]` tasks across your vault in real time and writes edits back to the exact line in your Markdown notes.
-- **Inbox, Today, Upcoming & Filters**:
-  - **Inbox**: Tasks in your configured `Inbox.md` file.
-  - **Today**: Overdue tasks (with one-click *Reschedule to Today*) plus tasks due today.
-  - **Upcoming**: 14-day agenda plus future tasks with inline adding per day.
-  - **Filters & Labels**: Filter by priority (`P1`–`P4`) or `#tag` labels.
-- **Projects & Sections (List + Kanban Board)**:
-  - Each note containing tasks (or inside your `Projects/` folder) acts as a Project, and Markdown `## Headings` act as Sections.
-  - Toggle any project between **List** view and **Kanban Board** view.
-  - Drag and drop cards between Kanban columns to move tasks (and their indented subtasks) between `## Heading` sections in the Markdown file.
-- **Natural-Language Quick Add**:
-  - Open via Ribbon icon, Command Palette (`Taskflow: Quick Add Task`), or inline `+ Add task` buttons.
-  - Supports dates (`today`, `tomorrow`, `monday`, `in 3 days`, `jan 15`, `2026-12-25`, `at 2:30pm`), priorities (`p1`–`p4`), labels (`@label` / `#tag`), project/section routing (`#ProjectName` or `+Project/Section`), and recurrence (`every day`, `every weekday`, `every 2 weeks`, `every month`, `every monday`).
-- **Recurring Tasks**:
-  - Completing a recurring task marks the current occurrence `[x]` with `✅ YYYY-MM-DD` and inserts the next scheduled occurrence directly above it.
+## Table of Contents
 
-## Markdown Format
+- [Core Philosophy](#core-philosophy)
+- [Features & Views](#features--views)
+  - [Inbox](#inbox)
+  - [Today](#today)
+  - [Upcoming](#upcoming)
+  - [Filters & Labels](#filters--labels)
+  - [Projects (List & Kanban Board)](#projects-list--kanban-board)
+- [Natural-Language Quick Add](#natural-language-quick-add)
+- [Markdown Task Format](#markdown-task-format)
+- [Recurring Tasks](#recurring-tasks)
+- [Task Actions & Editing](#task-actions--editing)
+- [Settings](#settings)
+- [Commands & Navigation](#commands--navigation)
+- [Installation](#installation)
+- [Development & Testing](#development--testing)
+- [Architecture Overview](#architecture-overview)
 
-Compatible with standard Obsidian Tasks emoji conventions:
+---
 
+## Core Philosophy
+
+- **Plain Markdown First**: Your vault *is* the database. Checking off, editing, rescheduling, or dragging a task card in Taskflow updates the exact line in your Markdown note in real time.
+- **Vault-Wide Indexing**: Taskflow incrementally watches `create`, `modify`, `delete`, and `rename` events across your vault (ignoring excluded folders and fenced code blocks) so changes made in Markdown notes or in the Taskflow UI stay in sync immediately.
+- **100% Local & Private**: Zero external APIs or telemetry.
+
+---
+
+## Features & Views
+
+### Inbox
+
+- Backed by your configured Inbox note (default: `Inbox.md`).
+- Acts as the default destination for tasks added via Quick Add when no project is specified.
+- Displays open task counts in the sidebar and allows inline task creation directly inside the view.
+
+### Today
+
+- Surfaces all open tasks due **today** (`📅 YYYY-MM-DD`) plus **overdue** tasks (`< today`).
+- Includes an **Overdue** section with a one-click **Reschedule to Today** button to move all overdue tasks to today's date in-place.
+- Inline **+ Add task** composer automatically defaults new tasks in this view to today's date.
+
+### Upcoming
+
+- Shows an **Overdue** section (with **Reschedule to Today**), followed by a **14-day day-by-day agenda** (`Dec 13 · Today · Sunday`, `Dec 14 · Tomorrow · Monday`, etc.), and a **Later** section for tasks scheduled further out.
+- Each day includes an inline **+ Add task** button pre-filled with that day's date.
+
+### Filters & Labels
+
+- **Priority Filters**: Jump straight to **Priority 1 (Urgent)**, **Priority 2 (High)**, or **Priority 3 (Medium)** tasks with live open counts.
+- **Labels**: Aggregates all `#tag` labels across your vault into a clickable directory in both the sidebar and the **Filters & Labels** view.
+- **Global Search & Toolbar Filters**: Filter any view by keyword (matching task title, `#label`, or project name), priority (`All`, `P1`–`P4`), or completed task visibility.
+
+### Projects (List & Kanban Board)
+
+- **Automatic Project Discovery**: Every Markdown note containing at least one task (or any note inside your configured `Projects/` folder, even when empty) appears under **Projects** in the sidebar.
+- **Create Projects Inline**: Click `+` next to **Projects** in the sidebar to create a new Markdown project note and choose its initial layout (**List** or **Board**).
+- **Sections via Markdown Headings**: Markdown headings (`## To Do`, `## In Progress`, `## Done`, etc.) inside a project note act as **Sections**.
+- **Per-Project List / Board Toggle**: Switch any project between **List** view and **Kanban Board** view from the header toolbar, or set the default in frontmatter:
+  ```yaml
+  ---
+  taskflow-view: board
+  ---
+  ```
+- **Kanban Drag-and-Drop**: Dragging a task card from one Kanban column to another physically moves the Markdown task line **along with its indented subtasks** under the target `## Section` heading in the note. You can also add tasks directly into any column or click **+ Add section** to append a new `## Section` heading.
+
+---
+
+## Natural-Language Quick Add
+
+Open Quick Add via the **+ Add task** sidebar button, the Command Palette (`Taskflow for Obsidian: Quick Add Task`), or any inline **+ Add task** composer. As you type, live preview chips confirm how your input is parsed before saving.
+
+| Category | Supported Syntax Examples | Result |
+| --- | --- | --- |
+| **Dates** | `today`, `tod`, `tomorrow`, `tom`, `tmrw` | Resolves to today or tomorrow |
+| **Weekdays** | `monday`, `fri`, `this friday`, `next monday`, `next week` | Resolves to the upcoming date |
+| **Relative** | `in 3 days`, `in 2 weeks`, `in 1 month` | Adds relative offset from today |
+| **Explicit** | `2026-12-25`, `dec 25`, `jan 15` | Resolves to exact or next upcoming date |
+| **Time** | `at 2pm`, `at 2:30pm`, `9:30am`, `at 14:30` | Sets `⏰ HH:mm` |
+| **Priority** | `p1`, `p2`, `p3`, `p4` (or `!p1`–`!p4`) | Sets priority `P1`–`P4` |
+| **Labels** | `@errands`, `#urgent` | Adds `#label` tags |
+| **Project / Section** | `+Work`, `+Work/Backend`, `//Backend`, or `#Work` (when matching a project) | Routes task into that project file & `## Section` |
+| **Recurrence** | `every day`, `every weekday`, `every 2 weeks`, `every monday`, `monthly` | Sets `🔁` recurrence & initial due date |
+
+Example input:
+```text
+Review Q4 architecture tomorrow at 2:30pm p1 #Work @architecture every week
+```
+Writes to `Projects/Work.md`:
 ```markdown
-- [ ] Review quarterly goals #work 🔺 🔁 every month 📅 2026-12-15 ⏰ 10:00
+- [ ] Review Q4 architecture #architecture 🔺 🔁 every week 📅 2026-12-14 ⏰ 14:30
 ```
 
-- Priorities: `🔺` (P1), `⏫` (P2), `🔼` (P3), none (P4)
-- Due date: `📅 YYYY-MM-DD`
-- Time: `⏰ HH:mm`
-- Recurrence: `🔁 every week`
-- Completed: `✅ YYYY-MM-DD`
+In the Quick Add modal, press **`Enter`** to add and close, or **`Shift+Enter`** (**Add & Another**) to rapidly queue multiple tasks.
 
-## Development
+---
+
+## Markdown Task Format
+
+Taskflow supports both `- [ ]` and `* [ ]` task bullets, indented subtasks, and standard Obsidian Tasks emoji markers (tasks inside fenced code blocks ` ``` ` / `~~~ ` are ignored):
+
+```markdown
+- [ ] Prepare release notes #docs 🔺 🔁 every month 📅 2026-12-20 ⏰ 09:30
+  - [ ] Collect changelog entries ⏫
+- [x] Publish v1.0.0 ✅ 2026-12-13
+```
+
+| Metadata | Emoji / Syntax | Notes |
+| --- | --- | --- |
+| **Priority 1 (Urgent)** | `🔺` (or `[p1]`) | Red priority ring |
+| **Priority 2 (High)** | `⏫` (or `[p2]`) | Orange priority ring |
+| **Priority 3 (Medium)** | `🔼` (or `[p3]`) | Blue priority ring |
+| **Priority 4 (Normal)** | *(none)* (or `[p4]`) | Default muted ring |
+| **Due Date** | `📅 YYYY-MM-DD` | Local calendar date |
+| **Due Time** | `⏰ HH:mm` | Optional 24-hour time |
+| **Recurrence** | `🔁 <rule>` | Rollover rule on completion |
+| **Completion Date** | `✅ YYYY-MM-DD` | Added automatically on check-off |
+| **Labels** | `#tag` | Multi-tag support (`#work`, `#ops`) |
+
+---
+
+## Recurring Tasks
+
+Supported recurrence rules (`🔁 <rule>`):
+- `every day` / `daily`
+- `every weekday` / `weekdays` / `every workday` (skips Saturday & Sunday)
+- `every weekend`
+- `every week` / `weekly` / `biweekly`
+- `every month` / `monthly`
+- `every year` / `yearly` / `annually`
+- `every <N> days|weeks|months|years` (e.g., `every 3 days`, `every 2 weeks`)
+- `every other day|week|month|year`
+- `every <weekday>` (e.g., `every monday`, `every fri`)
+- `every <N>th` (e.g., `every 15th`)
+
+When you check off a recurring task, Taskflow:
+1. Marks the current line `[x]` and appends `✅ YYYY-MM-DD`.
+2. Computes the next due date and inserts the next open `[ ]` occurrence directly above the completed line.
+
+---
+
+## Task Actions & Editing
+
+Each task row provides:
+- **Priority Checkbox**: Click to complete/reopen (with automatic recurrence rollover).
+- **Inline Edit**: Double-click a task or click the edit icon to edit title, due date, priority, recurrence rule, and labels in-place.
+- **Hover Quick Actions**:
+  - **Today** / **Tmrw**: Reschedule in one click.
+  - **Priority Flag**: Cycle through `P1` → `P2` → `P3` → `P4`.
+  - **Open in Note**: Opens the underlying Markdown file and scrolls the editor directly to the task's line.
+  - **Delete**: Removes the task block (and its indented subtasks) from the Markdown file, with two-click confirmation when enabled.
+
+---
+
+## Settings
+
+Configure under **Settings → Taskflow for Obsidian**:
+- **Inbox file path**: Default `Inbox.md`.
+- **Projects folder**: Default `Projects`.
+- **Excluded folders**: Comma-separated list of folders skipped during vault scanning (default: `Templates, Archive, .trash`).
+- **Default project display mode**: Choose `List view` or `Kanban Board view` for new/unconfigured projects.
+- **Show completed tasks**: Toggle completed task visibility across views.
+- **Confirm before deleting tasks**: Require a second click to confirm task deletion.
+
+---
+
+## Commands & Navigation
+
+- **Ribbon Icon**: Click the checkbox icon (*Open Taskflow*) in Obsidian's left ribbon.
+- **Command Palette (`Ctrl+P` / `Cmd+P`)**:
+  - `Taskflow for Obsidian: Open Today view`
+  - `Taskflow for Obsidian: Open Inbox view`
+  - `Taskflow for Obsidian: Open Upcoming view`
+  - `Taskflow for Obsidian: Quick Add Task`
+
+---
+
+## Installation
+
+### From GitHub (Direct Clone or Copy)
+
+Because `main.js`, `manifest.json`, and `styles.css` are included in the repository:
+
+```bash
+git clone https://github.com/Sleeper-sai/todo-obsidian.git <YourVault>/.obsidian/plugins/todoist-obsidian
+```
+
+Or copy `main.js`, `manifest.json`, and `styles.css` manually into `<YourVault>/.obsidian/plugins/todoist-obsidian/`.
+
+Then in Obsidian: **Settings → Community plugins → Turn on community plugins → Enable "Taskflow for Obsidian"**.
+
+---
+
+## Development & Testing
 
 ```bash
 npm install
-npm test
-npm run build
+npm test      # Runs Vitest unit tests (tests/core.test.ts)
+npm run dev   # Watches src/ and rebuilds main.js
+npm run build # Runs TypeScript typecheck + production esbuild bundle
 ```
 
-To install into an Obsidian vault manually: copy `main.js`, `manifest.json`, and `styles.css` into `<YourVault>/.obsidian/plugins/todoist-obsidian/`, then enable **Taskflow for Obsidian** in **Settings → Community plugins**.
+---
+
+## Architecture Overview
+
+```text
+src/
+├── main.ts                       # Obsidian Plugin lifecycle, ribbon, commands, vault listeners
+├── types.ts                      # Core TaskItem, ProjectInfo, ViewType, and settings types
+├── core/
+│   ├── dateUtils.ts              # Timezone-safe YYYY-MM-DD local calendar math
+│   ├── recurrence.ts             # Recurrence rule parser & next-occurrence calculator
+│   ├── markdownParser.ts         # Vault Markdown parser, serializer, and in-place mutators
+│   └── quickAddParser.ts         # Natural-language Quick Add tokenizer
+├── store/
+│   └── taskStore.ts              # Incremental vault task/project index & mutation API
+├── modals/
+│   └── QuickAddModal.ts          # Quick Add modal with live parsed preview badges
+├── settings/
+│   └── TaskflowSettingTab.ts     # Plugin settings tab
+├── views/
+│   └── TaskflowItemView.tsx      # Obsidian ItemView mounting the React root
+└── ui/
+    ├── TaskflowApp.tsx           # Main workspace shell, routing, filters, and view logic
+    └── components/
+        ├── Sidebar.tsx           # Navigation, search, inline project creator, labels
+        ├── TaskRow.tsx           # Task row, inline editor, hover actions
+        ├── InlineTaskComposer.tsx# Inline NLP composer with date/priority/project controls
+        ├── UpcomingView.tsx      # Overdue + 14-day agenda + Later view
+        └── KanbanBoard.tsx       # Drag-and-drop Kanban columns synced to ## Headings
+```
