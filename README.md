@@ -184,15 +184,25 @@ Configure under **Settings → Taskflow for Obsidian**:
 
 ## Installation
 
-### From GitHub (Direct Clone or Copy)
+### Option 1: Install via BRAT (Recommended for GitHub)
 
-Because `main.js`, `manifest.json`, and `styles.css` are included in the repository:
+1. Install the **BRAT** plugin from **Settings → Community plugins → Browse** in Obsidian.
+2. Open **Settings → BRAT → Add Beta plugin**.
+3. Paste the repository URL:
+   ```text
+   https://github.com/Sleeper-sai/todo-obsidian
+   ```
+4. Click **Add Plugin**, then enable **Taskflow for Obsidian** under **Settings → Community plugins**.
+
+### Option 2: Direct Clone or Manual Copy
+
+Because `main.js`, `manifest.json`, and `styles.css` are included in the repository and in each GitHub Release:
 
 ```bash
-git clone https://github.com/Sleeper-sai/todo-obsidian.git <YourVault>/.obsidian/plugins/todoist-obsidian
+git clone https://github.com/Sleeper-sai/todo-obsidian.git <YourVault>/.obsidian/plugins/todo-obsidian
 ```
 
-Or copy `main.js`, `manifest.json`, and `styles.css` manually into `<YourVault>/.obsidian/plugins/todoist-obsidian/`.
+Or download `main.js`, `manifest.json`, and `styles.css` from the latest [GitHub Release](https://github.com/Sleeper-sai/todo-obsidian/releases) into `<YourVault>/.obsidian/plugins/todo-obsidian/`.
 
 Then in Obsidian: **Settings → Community plugins → Turn on community plugins → Enable "Taskflow for Obsidian"**.
 
