@@ -732,6 +732,9 @@
 }
 
 .tf-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   height: 26px;
   padding: 0 8px;
   font-size: 12px;
@@ -1422,4 +1425,84 @@
 
 .tf-mini-cal-day.is-selected .tf-dot {
   background: #fff;
+}
+
+/* ---------------- Structured Task Details (Modal & Inline) ---------------- */
+.tf-modal-details-header {
+  display: flex;
+  align-items: center;
+}
+
+.tf-modal-details-toggle {
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tf-modal-details-toggle:hover {
+  color: var(--text-normal);
+}
+
+.tf-modal-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  background: var(--background-secondary);
+}
+
+.tf-modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tf-modal-field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.tf-modal-field-wide {
+  grid-column: 1 / -1;
+}
+
+.tf-modal-input {
+  width: 100%;
+  font-size: 13px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+}
+
+.tf-modal-date-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tf-modal-quick-dates,
+.tf-modal-label-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tf-modal-custom-repeat {
+  margin-top: 4px;
+}
+
+.tf-composer-details-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--background-modifier-border);
 }

@@ -1,8 +1,19 @@
 import { App, Modal, Notice } from "obsidian";
-import { formatHumanDate } from "../core/dateUtils";
+import { addDays, formatHumanDate, getTodayStr } from "../core/dateUtils";
 import { parseQuickAdd } from "../core/quickAddParser";
 import { TaskStore } from "../store/taskStore";
-import { ViewType } from "../types";
+import { Priority, ViewType } from "../types";
+
+const RECURRENCE_PRESETS = [
+  { label: "No repeat", value: "" },
+  { label: "Every day", value: "every day" },
+  { label: "Every weekday", value: "every weekday" },
+  { label: "Every week", value: "every week" },
+  { label: "Every 2 weeks", value: "every 2 weeks" },
+  { label: "Every month", value: "every month" },
+  { label: "Every year", value: "every year" },
+  { label: "Custom...", value: "__custom__" },
+];
 
 export class QuickAddModal extends Modal {
   private store: TaskStore;
@@ -26,37 +37,96 @@ export class QuickAddModal extends Modal {
     contentEl.empty();
     contentEl.addClass("taskflow-quickadd-modal");
 
+    const snapshot = this.store.getSnapshot();
+    const today = getTodayStr();
+    const tomorrow = addDays(today, 1);
+    const nextWeek = addDays(today, 7);
+
     const header = contentEl.createDiv({ cls: "taskflow-quickadd-header" });
-    header.createEl("h3", { text: "Quick Add Task" });
+    header.createEl("h3", { text: "Add Task" });
 
     const inputEl = contentEl.createEl("input", {
       type: "text",
       cls: "taskflow-quickadd-input",
       placeholder:
-        'e.g. "Review design tomorrow at 3pm p1 #Work @review every week"',
+        'Task title or Quick Add (e.g. "Review design tomorrow p1 #Work")',
     });
 
     const previewEl = contentEl.createDiv({ cls: "taskflow-quickadd-preview" });
 
-    const controlsRow = contentEl.createDiv({
-      cls: "taskflow-quickadd-controls",
+    // Structured Task Details Form (works alongside or instead of NLP text)
+    const detailsToggleRow = contentEl.createDiv({
+      cls: "tf-modal-details-header",
+    });
+    const detailsToggleBtn = detailsToggleRow.createEl("button", {
+      type: "button",
+      cls: "tf-modal-details-toggle",
+      text: "▾ Task Details (Date, Time, Priority, Project, Labels, Repeat)",
     });
 
-    const projectSelect = controlsRow.createEl("select", {
-      cls: "taskflow-quickadd-select",
+    const detailsGrid = contentEl.createDiv({ cls: "tf-modal-details-grid" });
+
+    // 1. Due Date + Quick Chips
+    const dateField = detailsGrid.createDiv({ cls: "tf-modal-field" });
+    dateField.createEl("label", { text: "Due Date" });
+    const dateRow = dateField.createDiv({ cls: "tf-modal-date-row" });
+    const dateInput = dateRow.createEl("input", {
+      type: "date",
+      cls: "tf-modal-input",
     });
-    const snapshot = this.store.getSnapshot();
-    const inboxOption = projectSelect.createEl("option", {
-      value: "",
-      text: "Inbox (Auto)",
-    });
-    if (
-      this.defaultView?.kind === "project" &&
-      this.defaultView.filePath
-    ) {
-      inboxOption.selected = false;
+    if (this.defaultView?.kind === "today") {
+      dateInput.value = today;
     }
 
+    const dateQuickBtns = dateRow.createDiv({ cls: "tf-modal-quick-dates" });
+    const todayBtn = dateQuickBtns.createEl("button", {
+      type: "button",
+      text: "Today",
+      cls: "tf-mini-btn",
+    });
+    const tmrwBtn = dateQuickBtns.createEl("button", {
+      type: "button",
+      text: "Tmrw",
+      cls: "tf-mini-btn",
+    });
+    const nextWkBtn = dateQuickBtns.createEl("button", {
+      type: "button",
+      text: "+7d",
+      cls: "tf-mini-btn",
+    });
+    const clearDateBtn = dateQuickBtns.createEl("button", {
+      type: "button",
+      text: "Clear",
+      cls: "tf-mini-btn",
+    });
+
+    // 2. Due Time
+    const timeField = detailsGrid.createDiv({ cls: "tf-modal-field" });
+    timeField.createEl("label", { text: "Time (optional)" });
+    const timeInput = timeField.createEl("input", {
+      type: "time",
+      cls: "tf-modal-input",
+    });
+
+    // 3. Priority
+    const priorityField = detailsGrid.createDiv({ cls: "tf-modal-field" });
+    priorityField.createEl("label", { text: "Priority" });
+    const prioritySelect = priorityField.createEl("select", {
+      cls: "tf-modal-input",
+    });
+    prioritySelect.createEl("option", { value: "", text: "Auto (or P4 Normal)" });
+    prioritySelect.createEl("option", { value: "1", text: "P1 — Urgent" });
+    prioritySelect.createEl("option", { value: "2", text: "P2 — High" });
+    prioritySelect.createEl("option", { value: "3", text: "P3 — Medium" });
+    prioritySelect.createEl("option", { value: "4", text: "P4 — Normal" });
+
+    // 4. Project
+    const projectField = detailsGrid.createDiv({ cls: "tf-modal-field" });
+    projectField.createEl("label", { text: "Project" });
+    const projectSelect = projectField.createEl("select", {
+      cls: "tf-modal-input",
+    });
+    projectSelect.createEl("option", { value: "", text: "Inbox (Default)" });
     for (const proj of snapshot.projects) {
       const opt = projectSelect.createEl("option", {
         value: proj.filePath,
@@ -70,104 +140,250 @@ export class QuickAddModal extends Modal {
       }
     }
 
+    // 5. Section
+    const sectionField = detailsGrid.createDiv({ cls: "tf-modal-field" });
+    sectionField.createEl("label", { text: "Section (optional)" });
+    const sectionSelect = sectionField.createEl("select", {
+      cls: "tf-modal-input",
+    });
+
+    const populateSections = () => {
+      sectionSelect.empty();
+      sectionSelect.createEl("option", { value: "", text: "(No Section)" });
+      const selectedProj = snapshot.projects.find(
+        (p) => p.filePath === projectSelect.value
+      );
+      if (selectedProj) {
+        for (const sec of selectedProj.sections) {
+          if (sec.headingLine === null) continue;
+          const opt = sectionSelect.createEl("option", {
+            value: sec.name,
+            text: sec.name,
+          });
+          if (
+            this.defaultSection &&
+            sec.name.toLowerCase() === this.defaultSection.toLowerCase()
+          ) {
+            opt.selected = true;
+          }
+        }
+      }
+    };
+    populateSections();
+
+    // 6. Recurrence
+    const recurrenceField = detailsGrid.createDiv({ cls: "tf-modal-field" });
+    recurrenceField.createEl("label", { text: "Repeat" });
+    const recurrenceSelect = recurrenceField.createEl("select", {
+      cls: "tf-modal-input",
+    });
+    for (const preset of RECURRENCE_PRESETS) {
+      recurrenceSelect.createEl("option", {
+        value: preset.value,
+        text: preset.label,
+      });
+    }
+    const customRecurrenceInput = recurrenceField.createEl("input", {
+      type: "text",
+      cls: "tf-modal-input tf-modal-custom-repeat",
+      placeholder: "e.g. every 3 days, every monday",
+    });
+    customRecurrenceInput.style.display = "none";
+
+    // 7. Labels (spans full width)
+    const labelsField = detailsGrid.createDiv({
+      cls: "tf-modal-field tf-modal-field-wide",
+    });
+    labelsField.createEl("label", {
+      text: "Labels (comma or space separated)",
+    });
+    const labelsInput = labelsField.createEl("input", {
+      type: "text",
+      cls: "tf-modal-input",
+      placeholder: "e.g. work, urgent",
+    });
+    if (this.defaultView?.kind === "label") {
+      labelsInput.value = this.defaultView.label;
+    }
+
+    if (snapshot.labels.length > 0) {
+      const labelChipsRow = labelsField.createDiv({
+        cls: "tf-modal-label-suggestions",
+      });
+      for (const lbl of snapshot.labels.slice(0, 10)) {
+        const chip = labelChipsRow.createEl("button", {
+          type: "button",
+          cls: "tf-mini-btn",
+          text: `#${lbl.name}`,
+        });
+        chip.addEventListener("click", () => {
+          const existing = labelsInput.value
+            .split(/[,\s]+/)
+            .map((s) => s.replace(/^#/, "").trim())
+            .filter(Boolean);
+          if (!existing.some((x) => x.toLowerCase() === lbl.name.toLowerCase())) {
+            existing.push(lbl.name);
+            labelsInput.value = existing.join(", ");
+            renderPreview();
+          }
+        });
+      }
+    }
+
+    // Bottom Actions & Hints
+    const controlsRow = contentEl.createDiv({
+      cls: "taskflow-quickadd-controls",
+    });
+
+    const hintEl = controlsRow.createDiv({ cls: "taskflow-quickadd-hint" });
+    hintEl.setText("Enter: Add · Shift+Enter: Add & Another · Esc: Cancel");
+
     const buttonGroup = controlsRow.createDiv({
       cls: "taskflow-quickadd-buttons",
     });
     const cancelBtn = buttonGroup.createEl("button", {
       text: "Cancel",
+      type: "button",
       cls: "taskflow-btn-secondary",
     });
     const addAnotherBtn = buttonGroup.createEl("button", {
       text: "Add & Another",
+      type: "button",
       cls: "taskflow-btn-secondary",
     });
     const submitBtn = buttonGroup.createEl("button", {
       text: "Add Task",
+      type: "button",
       cls: "taskflow-btn-primary mod-cta",
     });
 
-    const hintEl = contentEl.createDiv({ cls: "taskflow-quickadd-hint" });
-    hintEl.setText(
-      "Tips: today, tomorrow, monday, in 3 days, at 2pm | p1–p4 | #project or +Project/Section | @label | every day/week/weekday"
-    );
+    let detailsVisible = true;
+    detailsToggleBtn.addEventListener("click", () => {
+      detailsVisible = !detailsVisible;
+      detailsGrid.style.display = detailsVisible ? "grid" : "none";
+      detailsToggleBtn.setText(
+        `${
+          detailsVisible ? "▾" : "▸"
+        } Task Details (Date, Time, Priority, Project, Labels, Repeat)`
+      );
+    });
 
-    const renderPreview = () => {
-      previewEl.empty();
+    const resolveEffectiveFields = () => {
       const raw = inputEl.value;
       const knownNames = snapshot.projects.map((p) => p.name);
       const parsed = parseQuickAdd(raw, { knownProjectNames: knownNames });
 
-      if (!raw.trim()) {
+      const effectiveDueDate = dateInput.value || parsed.dueDate || null;
+      const effectiveDueTime = timeInput.value || parsed.dueTime || null;
+      const effectivePriority: Priority = prioritySelect.value
+        ? (parseInt(prioritySelect.value, 10) as Priority)
+        : parsed.priority;
+
+      const explicitRecurrence =
+        recurrenceSelect.value === "__custom__"
+          ? customRecurrenceInput.value.trim() || null
+          : recurrenceSelect.value || null;
+      const effectiveRecurrence = explicitRecurrence ?? parsed.recurrence;
+
+      const formLabels = labelsInput.value
+        .split(/[,\s]+/)
+        .map((s) => s.replace(/^#/, "").trim())
+        .filter(Boolean);
+      const mergedLabels = [...parsed.labels];
+      for (const fl of formLabels) {
+        if (!mergedLabels.some((l) => l.toLowerCase() === fl.toLowerCase())) {
+          mergedLabels.push(fl);
+        }
+      }
+
+      const targetProjectPath = parsed.projectQuery
+        ? this.store.resolveProjectPath(parsed.projectQuery)
+        : projectSelect.value || null;
+
+      const targetSection =
+        sectionSelect.value || parsed.sectionQuery || this.defaultSection || null;
+
+      return {
+        title: parsed.title,
+        dueDate: effectiveDueDate,
+        dueTime: effectiveDueTime,
+        priority: effectivePriority,
+        recurrence: effectiveRecurrence,
+        labels: mergedLabels,
+        projectQuery: parsed.projectQuery,
+        targetProjectPath,
+        targetSection,
+      };
+    };
+
+    const renderPreview = () => {
+      previewEl.empty();
+      const raw = inputEl.value;
+      const resolved = resolveEffectiveFields();
+
+      if (
+        !raw.trim() &&
+        !resolved.dueDate &&
+        resolved.priority === 4 &&
+        !resolved.recurrence &&
+        resolved.labels.length === 0
+      ) {
         const emptyChip = previewEl.createSpan({
           cls: "taskflow-preview-empty",
         });
-        emptyChip.setText("Start typing to see parsed task details...");
+        emptyChip.setText(
+          "Type naturally above or fill in the Task Details fields below..."
+        );
         return;
       }
 
       const titleChip = previewEl.createSpan({
         cls: "taskflow-preview-title",
       });
-      titleChip.setText(parsed.title || "(Untitled)");
+      titleChip.setText(resolved.title || "(Untitled)");
 
-      // Effective due date (if user is in Today view and didn't specify a date, hint Today)
-      const effectiveDueDate =
-        parsed.dueDate ??
-        (this.defaultView?.kind === "today"
-          ? new Date().toISOString().slice(0, 10)
-          : null);
-
-      if (effectiveDueDate) {
+      if (resolved.dueDate) {
         const dueChip = previewEl.createSpan({
           cls: "taskflow-preview-chip is-date",
         });
         dueChip.setText(
-          `📅 ${formatHumanDate(effectiveDueDate)}${
-            parsed.dueTime ? ` ${parsed.dueTime}` : ""
+          `📅 ${formatHumanDate(resolved.dueDate)}${
+            resolved.dueTime ? ` ${resolved.dueTime}` : ""
           }`
         );
       }
 
-      if (parsed.priority < 4) {
+      if (resolved.priority < 4) {
         const pChip = previewEl.createSpan({
-          cls: `taskflow-preview-chip is-p${parsed.priority}`,
+          cls: `taskflow-preview-chip is-p${resolved.priority}`,
         });
-        pChip.setText(`P${parsed.priority}`);
+        pChip.setText(`P${resolved.priority}`);
       }
 
-      if (parsed.recurrence) {
+      if (resolved.recurrence) {
         const rChip = previewEl.createSpan({
           cls: "taskflow-preview-chip is-recurrence",
         });
-        rChip.setText(`🔁 ${parsed.recurrence}`);
+        rChip.setText(`🔁 ${resolved.recurrence}`);
       }
 
-      const selectedPath = projectSelect.value;
-      const targetProj = parsed.projectQuery
-        ? parsed.projectQuery
-        : selectedPath
-          ? snapshot.projects.find((p) => p.filePath === selectedPath)?.name ??
-            "Project"
+      const targetProjName = resolved.projectQuery
+        ? resolved.projectQuery
+        : resolved.targetProjectPath
+          ? snapshot.projects.find(
+              (p) => p.filePath === resolved.targetProjectPath
+            )?.name ?? "Project"
           : "Inbox";
       const projChip = previewEl.createSpan({
         cls: "taskflow-preview-chip is-project",
       });
-      const sec = parsed.sectionQuery ?? this.defaultSection;
-      projChip.setText(`📁 ${targetProj}${sec ? ` / ${sec}` : ""}`);
+      projChip.setText(
+        `📁 ${targetProjName}${
+          resolved.targetSection ? ` / ${resolved.targetSection}` : ""
+        }`
+      );
 
-      const effectiveLabels = [...parsed.labels];
-      if (this.defaultView?.kind === "label") {
-        const defaultLbl = this.defaultView.label;
-        if (
-          !effectiveLabels.some(
-            (l) => l.toLowerCase() === defaultLbl.toLowerCase()
-          )
-        ) {
-          effectiveLabels.push(defaultLbl);
-        }
-      }
-
-      for (const lbl of effectiveLabels) {
+      for (const lbl of resolved.labels) {
         const lChip = previewEl.createSpan({
           cls: "taskflow-preview-chip is-label",
         });
@@ -178,64 +394,78 @@ export class QuickAddModal extends Modal {
     const submitTask = async (keepOpen: boolean) => {
       const raw = inputEl.value.trim();
       if (!raw) {
-        new Notice("Please enter a task description.");
+        new Notice("Please enter a task title.");
         return;
       }
 
-      const knownNames = this.store
-        .getSnapshot()
-        .projects.map((p) => p.name);
-      const parsed = parseQuickAdd(raw, { knownProjectNames: knownNames });
-
-      if (!parsed.title) {
+      const resolved = resolveEffectiveFields();
+      if (!resolved.title) {
         new Notice("Task title cannot be empty.");
         return;
       }
 
-      let targetFilePath: string | null = null;
-      if (parsed.projectQuery) {
-        targetFilePath = this.store.resolveProjectPath(parsed.projectQuery);
-      } else if (projectSelect.value) {
-        targetFilePath = projectSelect.value;
-      }
-
-      const labels = [...parsed.labels];
-      if (this.defaultView?.kind === "label") {
-        const defaultLbl = this.defaultView.label;
-        if (!labels.some((l) => l.toLowerCase() === defaultLbl.toLowerCase())) {
-          labels.push(defaultLbl);
-        }
-      }
-
-      let dueDate = parsed.dueDate;
-      if (!dueDate && this.defaultView?.kind === "today") {
-        const now = new Date();
-        const y = now.getFullYear();
-        const m = String(now.getMonth() + 1).padStart(2, "0");
-        const d = String(now.getDate()).padStart(2, "0");
-        dueDate = `${y}-${m}-${d}`;
-      }
-
       await this.store.addTask({
-        title: parsed.title,
-        dueDate,
-        dueTime: parsed.dueTime,
-        priority: parsed.priority,
-        labels,
-        recurrence: parsed.recurrence,
-        filePath: targetFilePath,
-        section: parsed.sectionQuery ?? this.defaultSection,
+        title: resolved.title,
+        dueDate: resolved.dueDate,
+        dueTime: resolved.dueTime,
+        priority: resolved.priority,
+        labels: resolved.labels,
+        recurrence: resolved.recurrence,
+        filePath: resolved.targetProjectPath,
+        section: resolved.targetSection,
       });
 
-      new Notice(`Added "${parsed.title}"`);
+      new Notice(`Added "${resolved.title}"`);
       if (keepOpen) {
         inputEl.value = "";
+        timeInput.value = "";
+        prioritySelect.value = "";
+        recurrenceSelect.value = "";
+        customRecurrenceInput.value = "";
+        customRecurrenceInput.style.display = "none";
+        if (this.defaultView?.kind !== "label") {
+          labelsInput.value = "";
+        }
         renderPreview();
         inputEl.focus();
       } else {
         this.close();
       }
     };
+
+    todayBtn.addEventListener("click", () => {
+      dateInput.value = today;
+      renderPreview();
+    });
+    tmrwBtn.addEventListener("click", () => {
+      dateInput.value = tomorrow;
+      renderPreview();
+    });
+    nextWkBtn.addEventListener("click", () => {
+      dateInput.value = nextWeek;
+      renderPreview();
+    });
+    clearDateBtn.addEventListener("click", () => {
+      dateInput.value = "";
+      timeInput.value = "";
+      renderPreview();
+    });
+
+    projectSelect.addEventListener("change", () => {
+      populateSections();
+      renderPreview();
+    });
+    sectionSelect.addEventListener("change", renderPreview);
+    dateInput.addEventListener("change", renderPreview);
+    timeInput.addEventListener("change", renderPreview);
+    prioritySelect.addEventListener("change", renderPreview);
+    labelsInput.addEventListener("input", renderPreview);
+    recurrenceSelect.addEventListener("change", () => {
+      customRecurrenceInput.style.display =
+        recurrenceSelect.value === "__custom__" ? "block" : "none";
+      renderPreview();
+    });
+    customRecurrenceInput.addEventListener("input", renderPreview);
 
     inputEl.addEventListener("input", renderPreview);
     inputEl.addEventListener("keydown", (e: KeyboardEvent) => {
@@ -248,7 +478,6 @@ export class QuickAddModal extends Modal {
       }
     });
 
-    projectSelect.addEventListener("change", renderPreview);
     cancelBtn.addEventListener("click", () => this.close());
     addAnotherBtn.addEventListener("click", () => void submitTask(true));
     submitBtn.addEventListener("click", () => void submitTask(false));

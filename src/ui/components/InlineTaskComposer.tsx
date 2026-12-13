@@ -5,6 +5,7 @@ import {
   Folder,
   Plus,
   Repeat,
+  SlidersHorizontal,
   Tag,
 } from "lucide-react";
 import { formatHumanDate, getTodayStr, addDays } from "../../core/dateUtils";
@@ -42,9 +43,14 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
   onAdd,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [text, setText] = useState("");
   const [manualPriority, setManualPriority] = useState<Priority | null>(null);
   const [manualDate, setManualDate] = useState<string | null>(defaultDueDate);
+  const [manualTime, setManualTime] = useState("");
+  const [manualRecurrence, setManualRecurrence] = useState("");
+  const [manualLabels, setManualLabels] = useState("");
+  const [manualSection, setManualSection] = useState(defaultSection ?? "");
   const [selectedFile, setSelectedFile] = useState<string>(defaultFilePath ?? "");
 
   const knownNames = projects.map((p) => p.name);
@@ -52,6 +58,25 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
 
   const effectivePriority = manualPriority ?? parsed.priority;
   const effectiveDueDate = parsed.dueDate ?? manualDate;
+  const effectiveDueTime = manualTime || parsed.dueTime;
+  const effectiveRecurrence = manualRecurrence || parsed.recurrence;
+
+  const extraLabels = manualLabels
+    .split(/[,\s]+/)
+    .map((l) => l.replace(/^#/, "").trim())
+    .filter(Boolean);
+  const mergedLabels = [...parsed.labels];
+  for (const el of extraLabels) {
+    if (!mergedLabels.some((l) => l.toLowerCase() === el.toLowerCase())) {
+      mergedLabels.push(el);
+    }
+  }
+
+  const activeProject = projects.find(
+    (p) => p.filePath === (selectedFile || defaultFilePath)
+  );
+  const availableSections =
+    activeProject?.sections.filter((s) => s.headingLine !== null) ?? [];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,7 +91,7 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
       filePath = match ? match.filePath : filePath;
     }
 
-    const labels = [...parsed.labels];
+    const labels = [...mergedLabels];
     if (
       defaultLabel &&
       !labels.some((l) => l.toLowerCase() === defaultLabel.toLowerCase())
@@ -77,17 +102,21 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
     await onAdd({
       title: parsed.title,
       dueDate: effectiveDueDate,
-      dueTime: parsed.dueTime,
+      dueTime: effectiveDueTime,
       priority: effectivePriority,
       labels,
-      recurrence: parsed.recurrence,
+      recurrence: effectiveRecurrence,
       filePath,
-      section: parsed.sectionQuery ?? defaultSection,
+      section: manualSection || parsed.sectionQuery || defaultSection,
     });
 
     setText("");
     setManualPriority(null);
     setManualDate(defaultDueDate);
+    setManualTime("");
+    setManualRecurrence("");
+    setManualLabels("");
+    setManualSection(defaultSection ?? "");
   };
 
   if (!isOpen) {
@@ -98,6 +127,7 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
         onClick={() => {
           setManualDate(defaultDueDate);
           setSelectedFile(defaultFilePath ?? "");
+          setManualSection(defaultSection ?? "");
           setIsOpen(true);
         }}
       >
@@ -128,13 +158,16 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
         }}
       />
 
-      {text.trim().length > 0 && (
+      {(text.trim().length > 0 ||
+        effectiveDueTime ||
+        effectiveRecurrence ||
+        mergedLabels.length > 0) && (
         <div className="tf-composer-chips">
           {effectiveDueDate && (
             <span className="tf-chip is-date">
               <Calendar size={11} />
               {formatHumanDate(effectiveDueDate)}
-              {parsed.dueTime ? ` ${parsed.dueTime}` : ""}
+              {effectiveDueTime ? ` ${effectiveDueTime}` : ""}
             </span>
           )}
           {effectivePriority < 4 && (
@@ -142,16 +175,69 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
               <Flag size={11} /> P{effectivePriority}
             </span>
           )}
-          {parsed.recurrence && (
+          {effectiveRecurrence && (
             <span className="tf-chip is-recurrence">
-              <Repeat size={11} /> {parsed.recurrence}
+              <Repeat size={11} /> {effectiveRecurrence}
             </span>
           )}
-          {parsed.labels.map((l) => (
+          {mergedLabels.map((l) => (
             <span key={l} className="tf-chip is-label">
               <Tag size={11} /> #{l}
             </span>
           ))}
+        </div>
+      )}
+
+      {showDetails && (
+        <div className="tf-composer-details-row">
+          <label className="tf-edit-field">
+            <span>Time</span>
+            <input
+              type="time"
+              value={manualTime}
+              onChange={(e) => setManualTime(e.target.value)}
+            />
+          </label>
+          <label className="tf-edit-field">
+            <span>Repeat</span>
+            <select
+              value={manualRecurrence}
+              onChange={(e) => setManualRecurrence(e.target.value)}
+            >
+              <option value="">No repeat</option>
+              <option value="every day">Every day</option>
+              <option value="every weekday">Every weekday</option>
+              <option value="every week">Every week</option>
+              <option value="every 2 weeks">Every 2 weeks</option>
+              <option value="every month">Every month</option>
+              <option value="every year">Every year</option>
+            </select>
+          </label>
+          <label className="tf-edit-field">
+            <span>Labels</span>
+            <input
+              type="text"
+              placeholder="work, urgent"
+              value={manualLabels}
+              onChange={(e) => setManualLabels(e.target.value)}
+            />
+          </label>
+          {availableSections.length > 0 && (
+            <label className="tf-edit-field">
+              <span>Section</span>
+              <select
+                value={manualSection}
+                onChange={(e) => setManualSection(e.target.value)}
+              >
+                <option value="">(No Section)</option>
+                {availableSections.map((sec) => (
+                  <option key={sec.headingLine ?? sec.name} value={sec.name}>
+                    {sec.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       )}
 
@@ -201,7 +287,10 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
               <select
                 className="tf-composer-select"
                 value={selectedFile}
-                onChange={(e) => setSelectedFile(e.target.value)}
+                onChange={(e) => {
+                  setSelectedFile(e.target.value);
+                  setManualSection("");
+                }}
                 title="Target project"
               >
                 <option value="">Inbox</option>
@@ -213,6 +302,15 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
               </select>
             </div>
           )}
+
+          <button
+            type="button"
+            className={`tf-mini-btn ${showDetails ? "is-active" : ""}`}
+            onClick={() => setShowDetails((v) => !v)}
+            title="Show more task details (time, repeat, labels, section)"
+          >
+            <SlidersHorizontal size={11} /> Details
+          </button>
         </div>
 
         <div className="tf-composer-actions">

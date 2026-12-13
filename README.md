@@ -92,9 +92,12 @@ A 100% local-first, Todoist-style task manager plugin for Obsidian built directl
 
 ---
 
-## Natural-Language Quick Add
+## Natural-Language Quick Add & Structured Task Details
 
-Open Quick Add via the **+ Add task** sidebar button, the Command Palette (`TodoFlow: Quick Add Task`), or any inline **+ Add task** composer. As you type, live preview chips confirm how your input is parsed before saving.
+Open **Add Task** via the **+ Add task** sidebar button, the Command Palette (`TodoFlow: Quick Add Task`), or any inline **+ Add task** composer. You can enter tasks in **two ways** (or combine both):
+
+1. **Natural-Language Quick Add**: Type dates, times, priorities, labels, projects, and recurrence right in the title box with live preview chips.
+2. **Structured Task Details Form**: Use the **Task Details** fields directly in the **Add Task** modal (or click **Details** in the inline composer) to pick **Due Date** (`Today`, `Tmrw`, `+7d`, date picker), **Time**, **Priority**, **Project**, **Section**, **Labels** (with clickable existing-label suggestions), and **Repeat** presets/custom rules without memorizing syntax.
 
 | Category | Supported Syntax Examples | Result |
 | --- | --- | --- |
