@@ -76,7 +76,7 @@ export class ReminderScheduler {
   private presentReminder(task: TaskItem, stableId: string): void {
     const frag = document.createDocumentFragment();
     const wrap = document.createElement("div");
-    wrap.addClass("tf-reminder-notice");
+    wrap.addClass("tf-reminder-notice", "taskflow-reminder-notice");
     frag.appendChild(wrap);
     wrap.createDiv({
       text: `🔔 ${task.title}`,

@@ -7,6 +7,7 @@ import {
   parseLocalDate,
 } from "../../core/dateUtils";
 import { ProjectInfo, TaskItem } from "../../types";
+import { Button, EmptyState, SegmentedControl } from "./primitives";
 
 interface CompletedHistoryViewProps {
   tasks: TaskItem[];
@@ -70,29 +71,17 @@ export const CompletedHistoryView: React.FC<CompletedHistoryViewProps> = ({
   return (
     <div className="tf-history-view">
       <div className="tf-history-toolbar">
-        <div className="tf-view-switch" role="group" aria-label="Activity range">
-          <button
-            type="button"
-            className={`tf-switch-btn ${range === "today" ? "is-active" : ""}`}
-            onClick={() => setRange("today")}
-          >
-            Today
-          </button>
-          <button
-            type="button"
-            className={`tf-switch-btn ${range === "week" ? "is-active" : ""}`}
-            onClick={() => setRange("week")}
-          >
-            This Week
-          </button>
-          <button
-            type="button"
-            className={`tf-switch-btn ${range === "all" ? "is-active" : ""}`}
-            onClick={() => setRange("all")}
-          >
-            All Completed
-          </button>
-        </div>
+        <SegmentedControl
+          ariaLabel="Activity range"
+          size="xs"
+          value={range}
+          options={[
+            { value: "today", label: "Today" },
+            { value: "week", label: "This Week" },
+            { value: "all", label: "All Completed" },
+          ]}
+          onChange={(next) => setRange(next)}
+        />
 
         <select
           className="tf-input-sm"

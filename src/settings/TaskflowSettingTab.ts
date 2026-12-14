@@ -23,6 +23,7 @@ export class TaskflowSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
+    containerEl.addClass("taskflow-settings");
 
     new Setting(containerEl).setName("TodoFlow").setHeading();
 

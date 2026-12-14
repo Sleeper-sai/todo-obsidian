@@ -24,6 +24,7 @@ import {
 } from "../../core/quickAddAutocomplete";
 import { parseQuickAdd } from "../../core/quickAddParser";
 import { Priority, ProjectInfo } from "../../types";
+import { Badge, Button } from "./primitives";
 
 interface InlineTaskComposerProps {
   projects: ProjectInfo[];
@@ -537,20 +538,17 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
         </div>
 
         <div className="tf-composer-actions">
-          <button
-            type="button"
-            className="tf-btn-cancel"
-            onClick={() => setIsOpen(false)}
-          >
+          <Button variant="secondary" size="sm" onClick={() => setIsOpen(false)}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            className="tf-btn-save"
+            variant="primary"
+            size="sm"
             disabled={!parsed.title}
           >
             Add task
-          </button>
+          </Button>
         </div>
       </div>
     </form>

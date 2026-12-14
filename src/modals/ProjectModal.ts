@@ -43,7 +43,7 @@ export class TextPromptModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("tf-modal", "tf-prompt-modal");
+    contentEl.addClass("tf-modal", "taskflow-modal", "tf-prompt-modal");
 
     contentEl.createEl("h3", { text: this.titleText, cls: "tf-modal-title" });
     const form = contentEl.createEl("form", { cls: "tf-prompt-form" });
@@ -118,7 +118,7 @@ export class ConfirmActionModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("tf-modal", "tf-parent-complete-modal");
+    contentEl.addClass("tf-modal", "taskflow-modal", "tf-parent-complete-modal");
 
     contentEl.createEl("h3", { text: this.titleText, cls: "tf-modal-title" });
     contentEl.createEl("p", { text: this.bodyText, cls: "tf-modal-desc" });

@@ -1,5 +1,6 @@
 import React from "react";
 import { ToastState } from "../../store/undoManager";
+import { Toast } from "./primitives";
 
 interface UndoToastProps {
   toast: ToastState | null;
@@ -15,25 +16,12 @@ export const UndoToast: React.FC<UndoToastProps> = ({
   if (!toast) return null;
 
   return (
-    <div className="tf-undo-toast" role="status" aria-live="polite">
-      <span className="tf-undo-toast-text">{toast.label}</span>
-      {toast.canUndo && (
-        <button
-          type="button"
-          className="tf-undo-toast-btn"
-          onClick={() => void onUndo()}
-        >
-          Undo
-        </button>
-      )}
-      <button
-        type="button"
-        className="tf-undo-toast-close"
-        aria-label="Dismiss notification"
-        onClick={onDismiss}
-      >
-        ×
-      </button>
-    </div>
+    <Toast
+      className="tf-undo-toast"
+      message={toast.label}
+      actionLabel={toast.canUndo ? "Undo" : undefined}
+      onAction={toast.canUndo ? onUndo : undefined}
+      onDismiss={onDismiss}
+    />
   );
 };

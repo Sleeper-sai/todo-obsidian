@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { addDays, getTodayStr } from "../../core/dateUtils";
 import { Priority, ProjectInfo } from "../../types";
+import { Badge, Button } from "./primitives";
 
 interface BulkActionBarProps {
   selectedCount: number;
@@ -54,36 +55,30 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
   return (
     <div className="tf-bulk-bar" role="toolbar" aria-label="Bulk task actions">
       <div className="tf-bulk-bar-left">
-        <span className="tf-bulk-count">{selectedCount} selected</span>
+        <Badge tone="accent" className="tf-bulk-count">
+          {selectedCount} selected
+        </Badge>
         {selectedCount < totalVisibleCount && (
-          <button
-            type="button"
-            className="tf-btn-ghost tf-btn-xs"
-            onClick={onSelectAll}
-          >
+          <Button variant="ghost" size="xs" onClick={onSelectAll}>
             Select all ({totalVisibleCount})
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
-          className="tf-btn-ghost tf-btn-xs"
-          onClick={onClearSelection}
-        >
+        <Button variant="ghost" size="xs" onClick={onClearSelection}>
           Clear
-        </button>
+        </Button>
       </div>
 
       <div className="tf-bulk-bar-actions">
-        <button
-          type="button"
-          className="tf-btn-secondary tf-btn-xs"
+        <Button
+          variant="secondary"
+          size="xs"
           onClick={() => {
             closeMenus();
             void onBulkComplete();
           }}
         >
           ✓ Complete
-        </button>
+        </Button>
 
         {/* Reschedule menu */}
         <div className="tf-bulk-dropdown-wrap">
@@ -280,16 +275,16 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          className="tf-btn-danger tf-btn-xs"
+        <Button
+          variant="danger"
+          size="xs"
           onClick={() => {
             closeMenus();
             void onBulkDelete();
           }}
         >
           🗑 Delete
-        </button>
+        </Button>
       </div>
     </div>
   );

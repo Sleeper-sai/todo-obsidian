@@ -27,7 +27,7 @@ export class ParentCompleteModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("tf-modal", "tf-parent-complete-modal");
+    contentEl.addClass("tf-modal", "taskflow-modal", "tf-parent-complete-modal");
 
     contentEl.createEl("h3", {
       text: "Complete subtasks too?",

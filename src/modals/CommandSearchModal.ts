@@ -38,7 +38,7 @@ export class CommandSearchModal extends Modal {
     const { contentEl } = this;
     this.modalEl.addClass("tf-cmd-modal-container");
     contentEl.empty();
-    contentEl.addClass("tf-modal", "tf-cmd-modal");
+    contentEl.addClass("tf-modal", "taskflow-modal", "tf-cmd-modal");
 
     const input = contentEl.createEl("input", {
       type: "text",

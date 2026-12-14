@@ -90,7 +90,7 @@ export class TaskDetailModal extends Modal {
   private render(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("tf-modal", "tf-task-detail-modal");
+    contentEl.addClass("tf-modal", "taskflow-modal", "tf-task-detail-modal");
 
     // Top bar: completion checkbox + project breadcrumb + quick tools
     const topBar = contentEl.createDiv({ cls: "tf-detail-topbar" });

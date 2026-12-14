@@ -62,6 +62,12 @@ import { UndoToast } from "./components/UndoToast";
 import { UpcomingView } from "./components/UpcomingView";
 import { ViewOptionsPopover } from "./components/ViewOptionsPopover";
 import { VirtualizedTaskList } from "./components/VirtualizedTaskList";
+import {
+  EmptyState,
+  IconButton,
+  SegmentedControl,
+  SkeletonTaskList,
+} from "./components/primitives";
 
 function getViewKey(v: ViewType): string {
   switch (v.kind) {
@@ -771,10 +777,10 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     return (
       <>
         {sortedVisible.length === 0 ? (
-          <div className="tf-empty-state">
-            <CheckCircle2 size={32} className="tf-empty-icon" />
-            <p>{options?.emptyMessage ?? "All clear! No matching tasks."}</p>
-          </div>
+          <EmptyState
+            title="All clear"
+            description={options?.emptyMessage ?? "No matching tasks in this view."}
+          />
         ) : groupBy === "none" ? (
           <VirtualizedTaskList
             tasks={sortedVisible}
@@ -829,7 +835,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
 
   const renderMainContent = () => {
     if (!snapshot.isLoaded) {
-      return <div className="tf-loading">Scanning vault tasks...</div>;
+      return <SkeletonTaskList rows={6} />;
     }
 
     if (searchQuery.trim()) {
@@ -1878,14 +1884,13 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       <main className="tf-main">
         <header className="tf-header">
           <div className="tf-header-left">
-            <button
-              type="button"
-              className="tf-icon-btn"
+            <IconButton
+              size="md"
+              ariaLabel="Toggle sidebar"
               onClick={() => setSidebarOpen((v) => !v)}
-              title="Toggle sidebar"
             >
               <Menu size={18} />
-            </button>
+            </IconButton>
             {activeProject?.icon && (
               <span className="tf-header-project-icon">{activeProject.icon}</span>
             )}
@@ -2019,41 +2024,17 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
             </button>
 
             {activeProject && (
-              <div className="tf-view-switch" role="group" aria-label="Project layout">
-                <button
-                  type="button"
-                  className={`tf-switch-btn ${
-                    effectiveLayout === "list" ? "is-active" : ""
-                  }`}
-                  onClick={() => updateCurrentViewPrefs({ layout: "list" })}
-                  title="List view"
-                >
-                  <List size={15} />
-                  <span>List</span>
-                </button>
-                <button
-                  type="button"
-                  className={`tf-switch-btn ${
-                    effectiveLayout === "board" ? "is-active" : ""
-                  }`}
-                  onClick={() => updateCurrentViewPrefs({ layout: "board" })}
-                  title="Board view"
-                >
-                  <LayoutGrid size={15} />
-                  <span>Board</span>
-                </button>
-                <button
-                  type="button"
-                  className={`tf-switch-btn ${
-                    effectiveLayout === "calendar" ? "is-active" : ""
-                  }`}
-                  onClick={() => updateCurrentViewPrefs({ layout: "calendar" })}
-                  title="Calendar view"
-                >
-                  <Calendar size={15} />
-                  <span>Calendar</span>
-                </button>
-              </div>
+              <SegmentedControl
+                ariaLabel="Project layout"
+                size="xs"
+                value={effectiveLayout}
+                options={[
+                  { value: "list", label: "List", icon: <List size={14} /> },
+                  { value: "board", label: "Board", icon: <LayoutGrid size={14} /> },
+                  { value: "calendar", label: "Calendar", icon: <Calendar size={14} /> },
+                ]}
+                onChange={(next) => updateCurrentViewPrefs({ layout: next })}
+              />
             )}
           </div>
         </header>

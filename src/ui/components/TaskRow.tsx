@@ -32,6 +32,7 @@ import {
 } from "../../core/dateUtils";
 import { Priority, ProjectInfo, TaskItem, TimeFormat } from "../../types";
 import { DatePickerPopover } from "./DatePickerPopover";
+import { Button, Checkbox, IconButton, Menu, MenuItem } from "./primitives";
 
 export interface TaskRowProps {
   task: TaskItem;
@@ -287,16 +288,12 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           </label>
         </div>
         <div className="tf-composer-actions">
-          <button
-            type="button"
-            className="tf-btn-cancel"
-            onClick={() => setEditing(false)}
-          >
+          <Button variant="secondary" size="sm" onClick={() => setEditing(false)}>
             Cancel
-          </button>
-          <button type="submit" className="tf-btn-save">
+          </Button>
+          <Button type="submit" variant="primary" size="sm">
             Save
-          </button>
+          </Button>
         </div>
       </form>
     );
@@ -363,27 +360,24 @@ export const TaskRow: React.FC<TaskRowProps> = ({
         )}
 
         {onToggleSelect && (
-          <button
-            type="button"
-            className={`tf-select-box ${
-              selected || selectionMode ? "is-visible" : ""
-            } ${selected ? "is-checked" : ""}`}
-            aria-label={selected ? "Deselect task" : "Select task"}
+          <Checkbox
+            variant="select"
+            checked={selected}
+            visible={selectionMode}
+            ariaLabel={selected ? "Deselect task" : "Select task"}
             title="Select task (Shift+Click for range)"
-            onClick={(e) => {
+            onChange={(e) => {
               e.stopPropagation();
               onToggleSelect(task, e.shiftKey);
             }}
-          >
-            {selected && <Check size={10} strokeWidth={3} />}
-          </button>
+          />
         )}
 
         {hasSubtasks && onToggleCollapse ? (
-          <button
-            type="button"
+          <IconButton
+            size="xs"
             className="tf-collapse-btn"
-            aria-label={isCollapsed ? "Expand subtasks" : "Collapse subtasks"}
+            ariaLabel={isCollapsed ? "Expand subtasks" : "Collapse subtasks"}
             onClick={(e) => {
               e.stopPropagation();
               onToggleCollapse(task.id);
@@ -394,22 +388,19 @@ export const TaskRow: React.FC<TaskRowProps> = ({
             ) : (
               <ChevronDown size={14} />
             )}
-          </button>
+          </IconButton>
         ) : null}
 
-        <button
-          type="button"
-          className={`tf-checkbox is-p${task.priority} ${
-            task.completed ? "is-checked" : ""
-          }`}
-          onClick={(e) => {
+        <Checkbox
+          variant="priority"
+          priority={task.priority}
+          checked={task.completed}
+          ariaLabel={task.completed ? "Mark incomplete" : "Complete task"}
+          onChange={(e) => {
             e.stopPropagation();
             void onToggle(task);
           }}
-          aria-label={task.completed ? "Mark incomplete" : "Complete task"}
-        >
-          <Check size={12} strokeWidth={3} className="tf-checkbox-tick" />
-        </button>
+        />
 
         <div
           className="tf-task-content"
@@ -634,93 +625,89 @@ export const TaskRow: React.FC<TaskRowProps> = ({
               <MoreHorizontal size={14} />
             </button>
 
-            {menuOpen && (
-              <div className="tf-task-menu">
+            <Menu
+              open={menuOpen}
+              onClose={() => {
+                setMenuOpen(false);
+                setMoveOpen(false);
+              }}
+              ariaLabel="More task actions"
+              className="tf-task-menu"
+            >
                 {onOpenDetail && (
-                  <button
-                    type="button"
-                    className="tf-task-menu-item"
+                  <MenuItem
+                    icon={<Edit3 size={13} />}
                     onClick={() => {
                       setMenuOpen(false);
                       onOpenDetail(task);
                     }}
                   >
-                    <Edit3 size={13} />
-                    <span>Open details</span>
-                  </button>
+                    Open details
+                  </MenuItem>
                 )}
                 {onChangeIndent && (
                   <>
-                    <button
-                      type="button"
-                      className="tf-task-menu-item"
+                    <MenuItem
+                      icon={<IndentIncrease size={13} />}
                       onClick={() => {
                         setMenuOpen(false);
                         void onChangeIndent(task, "indent");
                       }}
                     >
-                      <IndentIncrease size={13} />
-                      <span>Indent (make subtask)</span>
-                    </button>
+                      Indent (make subtask)
+                    </MenuItem>
                     {task.indentLevel > 0 && (
-                      <button
-                        type="button"
-                        className="tf-task-menu-item"
+                      <MenuItem
+                        icon={<IndentDecrease size={13} />}
                         onClick={() => {
                           setMenuOpen(false);
                           void onChangeIndent(task, "outdent");
                         }}
                       >
-                        <IndentDecrease size={13} />
-                        <span>Outdent</span>
-                      </button>
+                        Outdent
+                      </MenuItem>
                     )}
                   </>
                 )}
                 {onDuplicate && (
-                  <button
-                    type="button"
-                    className="tf-task-menu-item"
+                  <MenuItem
+                    icon={<Copy size={13} />}
                     onClick={() => {
                       setMenuOpen(false);
                       void onDuplicate(task);
                     }}
                   >
-                    <Copy size={13} />
-                    <span>Duplicate task</span>
-                  </button>
+                    Duplicate task
+                  </MenuItem>
                 )}
                 {onCopyLink && (
                   <>
-                    <button
-                      type="button"
-                      className="tf-task-menu-item"
+                    <MenuItem
+                      icon={<Link2 size={13} />}
                       onClick={() => {
                         setMenuOpen(false);
                         void onCopyLink(task, "wikilink");
                       }}
                     >
-                      <Link2 size={13} />
-                      <span>Copy [[wikilink]]</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="tf-task-menu-item"
+                      Copy [[wikilink]]
+                    </MenuItem>
+                    <MenuItem
+                      icon={<Link2 size={13} />}
                       onClick={() => {
                         setMenuOpen(false);
                         void onCopyLink(task, "uri");
                       }}
                     >
-                      <Link2 size={13} />
-                      <span>Copy obsidian:// URI</span>
-                    </button>
+                      Copy obsidian:// URI
+                    </MenuItem>
                   </>
                 )}
                 {onMoveToProject && (
                   <div className="tf-task-menu-move">
                     <button
                       type="button"
-                      className="tf-task-menu-item"
+                      role="menuitem"
+                      className="tf-menu-item tf-task-menu-item"
                       onClick={() => setMoveOpen((prev) => !prev)}
                     >
                       <FolderInput size={13} />
@@ -730,7 +717,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
                       <div className="tf-task-submenu">
                         <button
                           type="button"
-                          className="tf-task-menu-item"
+                          className="tf-menu-item tf-task-menu-item"
                           onClick={() => {
                             setMenuOpen(false);
                             setMoveOpen(false);
@@ -745,7 +732,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
                             <button
                               key={p.filePath}
                               type="button"
-                              className="tf-task-menu-item"
+                              className="tf-menu-item tf-task-menu-item"
                               onClick={() => {
                                 setMenuOpen(false);
                                 setMoveOpen(false);
@@ -759,8 +746,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
                     )}
                   </div>
                 )}
-              </div>
-            )}
+            </Menu>
           </div>
         </div>
       </div>
@@ -800,19 +786,19 @@ export const TaskRow: React.FC<TaskRowProps> = ({
               }
             }}
           />
-          <button type="submit" className="tf-btn-primary tf-btn-xs">
+          <Button type="submit" variant="primary" size="xs">
             Add
-          </button>
-          <button
-            type="button"
-            className="tf-btn-secondary tf-btn-xs"
+          </Button>
+          <Button
+            variant="secondary"
+            size="xs"
             onClick={() => {
               setAddingSubtask(false);
               setSubtaskTitle("");
             }}
           >
             Cancel
-          </button>
+          </Button>
         </form>
       )}
     </div>

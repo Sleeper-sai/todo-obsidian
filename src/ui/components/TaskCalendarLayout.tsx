@@ -12,6 +12,7 @@ import {
   parseLocalDate,
 } from "../../core/dateUtils";
 import { CalendarLayoutMode, Priority, ProjectInfo, TaskItem } from "../../types";
+import { Button, Checkbox, IconButton, SegmentedControl } from "./primitives";
 
 interface TaskCalendarLayoutProps {
   tasks: TaskItem[];
@@ -160,48 +161,40 @@ export const TaskCalendarLayout: React.FC<TaskCalendarLayoutProps> = ({
     <div className="tf-cal-layout">
       <div className="tf-cal-layout-bar">
         <div className="tf-cal-layout-nav">
-          <button
-            type="button"
-            className="tf-btn-secondary tf-btn-xs"
+          <Button
+            variant="secondary"
+            size="xs"
             onClick={() => setCursorDate(today)}
           >
             Today
-          </button>
-          <button
-            type="button"
-            className="tf-btn-ghost tf-btn-xs"
-            aria-label="Previous"
+          </Button>
+          <IconButton
+            size="xs"
+            ariaLabel="Previous period"
             onClick={() => stepPeriod(-1)}
           >
             <ChevronLeft size={15} />
-          </button>
-          <button
-            type="button"
-            className="tf-btn-ghost tf-btn-xs"
-            aria-label="Next"
+          </IconButton>
+          <IconButton
+            size="xs"
+            ariaLabel="Next period"
             onClick={() => stepPeriod(1)}
           >
             <ChevronRight size={15} />
-          </button>
+          </IconButton>
           <h3 className="tf-cal-layout-title">{headerTitle}</h3>
         </div>
 
-        <div className="tf-view-switch" role="group" aria-label="Calendar granularity">
-          <button
-            type="button"
-            className={`tf-switch-btn ${mode === "month" ? "is-active" : ""}`}
-            onClick={() => onChangeMode("month")}
-          >
-            Month
-          </button>
-          <button
-            type="button"
-            className={`tf-switch-btn ${mode === "week" ? "is-active" : ""}`}
-            onClick={() => onChangeMode("week")}
-          >
-            Week
-          </button>
-        </div>
+        <SegmentedControl
+          ariaLabel="Calendar granularity"
+          size="xs"
+          value={mode}
+          options={[
+            { value: "month", label: "Month" },
+            { value: "week", label: "Week" },
+          ]}
+          onChange={onChangeMode}
+        />
       </div>
 
       <div className={`tf-cal-grid is-${mode}`}>
@@ -292,18 +285,16 @@ export const TaskCalendarLayout: React.FC<TaskCalendarLayoutProps> = ({
                       setDragOverDay(null);
                     }}
                   >
-                    <button
-                      type="button"
-                      className={`tf-checkbox is-p${task.priority} ${
-                        task.completed ? "is-checked" : ""
-                      }`}
-                      onClick={(e) => {
+                    <Checkbox
+                      variant="priority"
+                      priority={task.priority}
+                      checked={task.completed}
+                      ariaLabel={task.completed ? "Mark incomplete" : "Complete task"}
+                      onChange={(e) => {
                         e.stopPropagation();
                         void onToggle(task);
                       }}
-                    >
-                      <Check size={9} strokeWidth={3} className="tf-checkbox-tick" />
-                    </button>
+                    />
                     <button
                       type="button"
                       className="tf-cal-pill-title"

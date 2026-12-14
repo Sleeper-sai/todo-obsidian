@@ -15,7 +15,7 @@ export class ShortcutCheatSheetModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("tf-modal", "tf-shortcuts-modal");
+    contentEl.addClass("tf-modal", "taskflow-modal", "tf-shortcuts-modal");
 
     contentEl.createEl("h3", {
       text: "Keyboard Shortcuts",

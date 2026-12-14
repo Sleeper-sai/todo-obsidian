@@ -1,4 +1,634 @@
-﻿/* TodoFlow for Obsidian -- Todoist-inspired local task manager styles */
+﻿/* TodoFlow for Obsidian -- Design System Token Layer & Styles */
+
+/* 1. Scoped Design System Tokens (Spacing, Radius, Typography, Shadows, Motion, Z-Index, Semantics) */
+.tf-shell,
+.taskflow-quickadd-modal,
+.taskflow-modal,
+.taskflow-settings,
+.taskflow-reminder-notice {
+  /* Spacing Scale */
+  --tf-space-1: 4px;
+  --tf-space-2: 8px;
+  --tf-space-3: 12px;
+  --tf-space-4: 16px;
+  --tf-space-6: 24px;
+  --tf-space-8: 32px;
+
+  /* Radius Scale */
+  --tf-radius-sm: 4px;
+  --tf-radius-md: 6px;
+  --tf-radius-lg: 8px;
+  --tf-radius-xl: 12px;
+  --tf-radius-pill: 999px;
+
+  /* Type Scale & Line Heights */
+  --tf-text-xs: 12px;
+  --tf-lh-xs: 16px;
+  --tf-text-sm: 13px;
+  --tf-lh-sm: 18px;
+  --tf-text-base: 14px;
+  --tf-lh-base: 20px;
+  --tf-text-md: 16px;
+  --tf-lh-md: 24px;
+  --tf-text-lg: 20px;
+  --tf-lh-lg: 28px;
+  --tf-text-xl: 24px;
+  --tf-lh-xl: 32px;
+
+  /* Transitions & Easing */
+  --tf-dur-fast: 120ms;
+  --tf-dur-normal: 200ms;
+  --tf-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Z-Index Scale */
+  --tf-z-sticky: 10;
+  --tf-z-drawer: 40;
+  --tf-z-popover: 50;
+  --tf-z-toast: 60;
+  --tf-z-sheet: 70;
+
+  /* Light-Theme Default Semantic Tokens (WCAG AA >= 4.5:1 on light surfaces) */
+  --tf-accent: #c93b2e;
+  --tf-accent-solid: #c93b2e;
+  --tf-accent-soft: rgba(201, 59, 46, 0.12);
+  --tf-on-accent: #ffffff;
+
+  --tf-p1: #c6362b;
+  --tf-p1-soft: rgba(198, 54, 43, 0.12);
+  --tf-p2: #b35900;
+  --tf-p2-soft: rgba(179, 89, 0, 0.12);
+  --tf-p3: #1d5ec4;
+  --tf-p3-soft: rgba(29, 94, 196, 0.12);
+  --tf-p4: var(--text-muted);
+  --tf-p4-soft: var(--background-modifier-hover);
+
+  --tf-overdue: #c6362b;
+  --tf-overdue-soft: rgba(198, 54, 43, 0.12);
+  --tf-today: #057a24;
+  --tf-today-soft: rgba(5, 122, 36, 0.12);
+  --tf-tomorrow: #a35200;
+  --tf-upcoming: #642bb8;
+  --tf-upcoming-soft: rgba(100, 43, 184, 0.12);
+  --tf-success: #057a24;
+  --tf-success-soft: rgba(5, 122, 36, 0.12);
+  --tf-warning: #9e5300;
+  --tf-warning-soft: rgba(158, 83, 0, 0.14);
+
+  --tf-cal-google: #1a66d6;
+  --tf-cal-google-soft: rgba(26, 102, 214, 0.12);
+  --tf-cal-microsoft: #0066b4;
+  --tf-cal-microsoft-soft: rgba(0, 102, 180, 0.12);
+  --tf-cal-local: #642bb8;
+  --tf-cal-local-soft: rgba(100, 43, 184, 0.12);
+  --tf-cal-india: #a35200;
+  --tf-cal-india-soft: rgba(163, 82, 0, 0.14);
+
+  /* Light Shadows */
+  --tf-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --tf-shadow-md: 0 6px 18px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --tf-shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.18), 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.theme-dark .tf-shell,
+.theme-dark .taskflow-quickadd-modal,
+.theme-dark .taskflow-modal,
+.theme-dark .taskflow-settings,
+.theme-dark .taskflow-reminder-notice {
+  --tf-accent: #ff6b5b;
+  --tf-accent-solid: #c93b2e;
+  --tf-accent-soft: rgba(255, 107, 91, 0.16);
+  --tf-on-accent: #ffffff;
+
+  --tf-p1: #ff6b5b;
+  --tf-p1-soft: rgba(255, 107, 91, 0.16);
+  --tf-p2: #f59f3d;
+  --tf-p2-soft: rgba(245, 159, 61, 0.16);
+  --tf-p3: #63a4ff;
+  --tf-p3-soft: rgba(99, 164, 255, 0.16);
+  --tf-p4: var(--text-muted);
+
+  --tf-overdue: #ff6b5b;
+  --tf-overdue-soft: rgba(255, 107, 91, 0.16);
+  --tf-today: #43c467;
+  --tf-today-soft: rgba(67, 196, 103, 0.16);
+  --tf-tomorrow: #f59f3d;
+  --tf-upcoming: #b794ff;
+  --tf-upcoming-soft: rgba(183, 148, 255, 0.16);
+  --tf-success: #43c467;
+  --tf-success-soft: rgba(67, 196, 103, 0.16);
+  --tf-warning: #f59f3d;
+  --tf-warning-soft: rgba(245, 159, 61, 0.16);
+
+  --tf-cal-google: #73aaff;
+  --tf-cal-google-soft: rgba(115, 170, 255, 0.16);
+  --tf-cal-microsoft: #56b6ff;
+  --tf-cal-microsoft-soft: rgba(86, 182, 255, 0.16);
+  --tf-cal-local: #b794ff;
+  --tf-cal-local-soft: rgba(183, 148, 255, 0.16);
+  --tf-cal-india: #ffad4d;
+  --tf-cal-india-soft: rgba(255, 173, 77, 0.16);
+
+  --tf-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --tf-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --tf-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.58);
+}
+
+/* Accent Theme Overrides */
+.tf-shell[data-tf-accent="todoist"] {
+  --interactive-accent: var(--tf-accent-solid);
+}
+
+.tf-shell[data-tf-accent="obsidian"] {
+  --tf-accent: var(--interactive-accent);
+  --tf-accent-solid: var(--interactive-accent);
+  --tf-accent-soft: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+
+.tf-shell[data-tf-accent="blue"] {
+  --tf-accent: #1d5ec4;
+  --tf-accent-solid: #1d5ec4;
+  --tf-accent-soft: rgba(29, 94, 196, 0.14);
+  --interactive-accent: #1d5ec4;
+}
+.theme-dark .tf-shell[data-tf-accent="blue"] {
+  --tf-accent: #63a4ff;
+}
+
+.tf-shell[data-tf-accent="green"] {
+  --tf-accent: #057a24;
+  --tf-accent-solid: #057a24;
+  --tf-accent-soft: rgba(5, 122, 36, 0.14);
+  --interactive-accent: #057a24;
+}
+.theme-dark .tf-shell[data-tf-accent="green"] {
+  --tf-accent: #43c467;
+}
+
+.tf-shell[data-tf-accent="purple"] {
+  --tf-accent: #642bb8;
+  --tf-accent-solid: #642bb8;
+  --tf-accent-soft: rgba(100, 43, 184, 0.14);
+  --interactive-accent: #642bb8;
+}
+.theme-dark .tf-shell[data-tf-accent="purple"] {
+  --tf-accent: #b794ff;
+}
+
+/* Global Keyboard Focus-Visible Ring inside TodoFlow surfaces */
+.tf-shell :is(button, a, input, select, textarea, [tabindex]):focus-visible,
+.taskflow-quickadd-modal :is(button, input, select, textarea):focus-visible,
+.taskflow-modal :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--tf-accent);
+  outline-offset: 2px;
+}
+
+/* Reusable Primitives */
+.tf-shell .tf-btn,
+.taskflow-modal .tf-btn,
+.taskflow-quickadd-modal .tf-btn,
+.tf-popover .tf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--tf-radius-md);
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid transparent;
+  line-height: 1;
+  transition: background-color var(--tf-dur-fast) var(--tf-ease),
+    border-color var(--tf-dur-fast) var(--tf-ease),
+    color var(--tf-dur-fast) var(--tf-ease),
+    opacity var(--tf-dur-fast) var(--tf-ease);
+}
+
+.tf-shell .tf-btn:disabled,
+.taskflow-modal .tf-btn:disabled,
+.taskflow-quickadd-modal .tf-btn:disabled,
+.tf-popover .tf-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tf-shell .tf-btn-xs,
+.taskflow-modal .tf-btn-xs,
+.taskflow-quickadd-modal .tf-btn-xs,
+.tf-popover .tf-btn-xs {
+  min-height: 26px;
+  padding: var(--tf-space-1) var(--tf-space-2);
+  font-size: var(--tf-text-xs);
+}
+
+.tf-shell .tf-btn-sm,
+.taskflow-modal .tf-btn-sm,
+.taskflow-quickadd-modal .tf-btn-sm,
+.tf-popover .tf-btn-sm {
+  min-height: 30px;
+  padding: 6px var(--tf-space-3);
+  font-size: var(--tf-text-sm);
+}
+
+.tf-shell .tf-btn-md,
+.taskflow-modal .tf-btn-md,
+.taskflow-quickadd-modal .tf-btn-md,
+.tf-popover .tf-btn-md {
+  min-height: 34px;
+  padding: var(--tf-space-2) var(--tf-space-4);
+  font-size: var(--tf-text-base);
+}
+
+.tf-shell .tf-btn-primary,
+.taskflow-modal .tf-btn-primary,
+.taskflow-quickadd-modal .tf-btn-primary,
+.tf-popover .tf-btn-primary {
+  background: var(--tf-accent-solid);
+  color: var(--tf-on-accent);
+}
+
+.tf-shell .tf-btn-primary:hover:not(:disabled),
+.taskflow-modal .tf-btn-primary:hover:not(:disabled),
+.taskflow-quickadd-modal .tf-btn-primary:hover:not(:disabled),
+.tf-popover .tf-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.tf-shell .tf-btn-secondary,
+.taskflow-modal .tf-btn-secondary,
+.taskflow-quickadd-modal .tf-btn-secondary,
+.tf-popover .tf-btn-secondary {
+  background: var(--background-primary);
+  color: var(--text-normal);
+  border-color: var(--background-modifier-border);
+}
+
+.tf-shell .tf-btn-secondary:hover:not(:disabled),
+.taskflow-modal .tf-btn-secondary:hover:not(:disabled),
+.taskflow-quickadd-modal .tf-btn-secondary:hover:not(:disabled),
+.tf-popover .tf-btn-secondary:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+}
+
+.tf-shell .tf-btn-danger,
+.taskflow-modal .tf-btn-danger,
+.taskflow-quickadd-modal .tf-btn-danger,
+.tf-popover .tf-btn-danger {
+  background: var(--tf-overdue-soft);
+  color: var(--tf-overdue);
+  border-color: transparent;
+}
+
+.tf-shell .tf-btn-danger:hover:not(:disabled),
+.taskflow-modal .tf-btn-danger:hover:not(:disabled),
+.taskflow-quickadd-modal .tf-btn-danger:hover:not(:disabled),
+.tf-popover .tf-btn-danger:hover:not(:disabled) {
+  border-color: var(--tf-overdue);
+}
+
+.tf-shell .tf-btn-ghost,
+.taskflow-modal .tf-btn-ghost,
+.taskflow-quickadd-modal .tf-btn-ghost,
+.tf-popover .tf-btn-ghost {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.tf-shell .tf-btn-ghost:hover:not(:disabled),
+.taskflow-modal .tf-btn-ghost:hover:not(:disabled),
+.taskflow-quickadd-modal .tf-btn-ghost:hover:not(:disabled),
+.tf-popover .tf-btn-ghost:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.tf-shell .tf-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--tf-radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color var(--tf-dur-fast) var(--tf-ease),
+    color var(--tf-dur-fast) var(--tf-ease);
+}
+.tf-shell .tf-icon-btn-xs { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
+.tf-shell .tf-icon-btn-sm { width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
+.tf-shell .tf-icon-btn-md { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+.tf-shell .tf-icon-btn:hover,
+.tf-shell .tf-icon-btn.is-active {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.tf-shell .tf-icon-btn.is-danger:hover {
+  background: var(--tf-overdue-soft);
+  color: var(--tf-overdue);
+}
+
+/* Badges & Chips */
+.tf-shell .tf-badge,
+.taskflow-quickadd-modal .tf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tf-space-1);
+  padding: 2px var(--tf-space-2);
+  border-radius: var(--tf-radius-pill);
+  font-size: var(--tf-text-xs);
+  line-height: var(--tf-lh-xs);
+  font-weight: 500;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  max-width: 100%;
+}
+.tf-shell .tf-badge.is-clickable {
+  cursor: pointer;
+  transition: background-color var(--tf-dur-fast) var(--tf-ease);
+}
+.tf-shell .tf-badge.is-clickable:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.tf-shell .tf-badge-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tf-shell .tf-badge-remove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.tf-shell .tf-badge-accent { color: var(--tf-accent); background: var(--tf-accent-soft); border-color: transparent; }
+.tf-shell .tf-badge-p1,
+.tf-shell .tf-badge-overdue { color: var(--tf-p1); background: var(--tf-p1-soft); border-color: transparent; }
+.tf-shell .tf-badge-p2,
+.tf-shell .tf-badge-deadline { color: var(--tf-p2); background: var(--tf-p2-soft); border-color: transparent; }
+.tf-shell .tf-badge-p3 { color: var(--tf-p3); background: var(--tf-p3-soft); border-color: transparent; }
+.tf-shell .tf-badge-today,
+.tf-shell .tf-badge-success { color: var(--tf-today); background: var(--tf-today-soft); border-color: transparent; }
+.tf-shell .tf-badge-tomorrow { color: var(--tf-tomorrow); background: var(--tf-p2-soft); border-color: transparent; }
+.tf-shell .tf-badge-upcoming,
+.tf-shell .tf-badge-recurrence { color: var(--tf-upcoming); background: var(--tf-upcoming-soft); border-color: transparent; }
+.tf-shell .tf-badge-duration,
+.tf-shell .tf-badge-reminder { color: var(--text-muted); }
+.tf-shell .tf-badge-google { color: var(--tf-cal-google); background: var(--tf-cal-google-soft); border-color: transparent; }
+.tf-shell .tf-badge-microsoft { color: var(--tf-cal-microsoft); background: var(--tf-cal-microsoft-soft); border-color: transparent; }
+.tf-shell .tf-badge-local { color: var(--tf-cal-local); background: var(--tf-cal-local-soft); border-color: transparent; }
+.tf-shell .tf-badge-india { color: var(--tf-cal-india); background: var(--tf-cal-india-soft); border-color: transparent; }
+
+/* Popover & Menu */
+.tf-shell .tf-popover,
+.tf-shell .tf-menu {
+  position: absolute;
+  top: calc(100% + var(--tf-space-1));
+  z-index: var(--tf-z-popover);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--tf-radius-lg);
+  box-shadow: var(--tf-shadow-lg);
+}
+.tf-shell .tf-popover.is-align-left,
+.tf-shell .tf-menu.is-align-left { left: 0; }
+.tf-shell .tf-popover.is-align-right,
+.tf-shell .tf-menu.is-align-right { right: 0; }
+
+.tf-shell .tf-menu {
+  min-width: 200px;
+  padding: var(--tf-space-1);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tf-shell .tf-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  width: 100%;
+  text-align: left;
+  padding: 7px var(--tf-space-2);
+  border: none;
+  border-radius: var(--tf-radius-md);
+  background: transparent;
+  color: var(--text-normal);
+  font-size: var(--tf-text-sm);
+  cursor: pointer;
+}
+.tf-shell .tf-menu-item:hover,
+.tf-shell .tf-menu-item:focus-visible {
+  background: var(--background-modifier-hover);
+}
+.tf-shell .tf-menu-item.is-danger {
+  color: var(--tf-overdue);
+}
+.tf-shell .tf-menu-item-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+/* SegmentedControl */
+.tf-shell .tf-segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--tf-radius-lg);
+}
+.tf-shell .tf-segmented-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  border-radius: var(--tf-radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-weight: 500;
+  transition: background-color var(--tf-dur-fast) var(--tf-ease),
+    color var(--tf-dur-fast) var(--tf-ease);
+}
+.tf-shell .tf-segmented-xs .tf-segmented-btn { padding: 4px 8px; font-size: var(--tf-text-xs); }
+.tf-shell .tf-segmented-sm .tf-segmented-btn { padding: 5px 10px; font-size: var(--tf-text-sm); }
+.tf-shell .tf-segmented-btn:hover { color: var(--text-normal); }
+.tf-shell .tf-segmented-btn.is-active {
+  background: var(--background-primary);
+  color: var(--text-normal);
+  box-shadow: var(--tf-shadow-sm);
+  font-weight: 600;
+}
+
+/* Toast Primitive */
+.tf-shell .tf-toast {
+  position: sticky;
+  bottom: var(--tf-space-4);
+  margin: 0 auto var(--tf-space-3);
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  z-index: var(--tf-z-toast);
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-3);
+  padding: var(--tf-space-2) var(--tf-space-4);
+  border-radius: var(--tf-radius-lg);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: var(--tf-shadow-lg);
+}
+.tf-shell .tf-toast-text { font-size: var(--tf-text-sm); font-weight: 500; }
+.tf-shell .tf-toast-action {
+  background: transparent;
+  border: none;
+  color: var(--tf-accent);
+  font-weight: 600;
+  font-size: var(--tf-text-sm);
+  cursor: pointer;
+  padding: 3px var(--tf-space-2);
+  border-radius: var(--tf-radius-sm);
+}
+.tf-shell .tf-toast-action:hover { background: var(--background-modifier-hover); }
+.tf-shell .tf-toast-close {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+  border-radius: var(--tf-radius-sm);
+}
+.tf-shell .tf-toast-close:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+
+/* Tooltip */
+.tf-shell .tf-tooltip-wrap { position: relative; display: inline-flex; }
+.tf-shell .tf-tooltip-bubble {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: var(--tf-radius-sm);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: var(--tf-shadow-md);
+  color: var(--text-normal);
+  font-size: var(--tf-text-xs);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: var(--tf-z-popover);
+  transition: opacity var(--tf-dur-fast) var(--tf-ease);
+}
+.tf-shell .tf-tooltip-wrap.is-top .tf-tooltip-bubble { bottom: calc(100% + 6px); }
+.tf-shell .tf-tooltip-wrap.is-bottom .tf-tooltip-bubble { top: calc(100% + 6px); }
+.tf-shell .tf-tooltip-wrap:hover .tf-tooltip-bubble,
+.tf-shell .tf-tooltip-wrap:focus-within .tf-tooltip-bubble { opacity: 1; }
+
+/* ModalShell */
+.tf-shell .tf-modal-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-3);
+}
+.tf-shell .tf-modal-shell-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--tf-space-3);
+}
+.tf-shell .tf-modal-shell-title {
+  margin: 0;
+  font-size: var(--tf-text-md);
+  line-height: var(--tf-lh-md);
+}
+.tf-shell .tf-modal-shell-subtitle {
+  margin: 2px 0 0;
+  font-size: var(--tf-text-xs);
+  color: var(--text-muted);
+}
+.tf-shell .tf-modal-shell-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-1);
+}
+.tf-shell .tf-modal-shell-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--tf-space-2);
+  padding-top: var(--tf-space-3);
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+/* EmptyState & Skeleton */
+.tf-shell .tf-empty-illustration {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--tf-today-soft);
+  color: var(--tf-today);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tf-shell .tf-empty-title {
+  font-size: var(--tf-text-md);
+  font-weight: 600;
+  color: var(--text-normal);
+}
+.tf-shell .tf-empty-desc {
+  margin: 0;
+  max-width: 340px;
+  font-size: var(--tf-text-sm);
+  color: var(--text-muted);
+}
+.tf-shell .tf-empty-action {
+  margin-top: var(--tf-space-1);
+}
+
+@keyframes tfShimmer {
+  0% { opacity: 0.45; }
+  50% { opacity: 0.85; }
+  100% { opacity: 0.45; }
+}
+.tf-shell .tf-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-3);
+  padding: var(--tf-space-4) 0;
+}
+.tf-shell .tf-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-3);
+  padding: var(--tf-space-2);
+}
+.tf-shell .tf-skeleton-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tf-shell .tf-skeleton {
+  display: inline-block;
+  border-radius: var(--tf-radius-sm);
+  background: var(--background-modifier-hover);
+  animation: tfShimmer 1.4s var(--tf-ease) infinite;
+}
+.tf-shell .tf-skeleton.is-circle { border-radius: 50%; }
+
+/* Checkbox SVG Check-Draw Animation */
+.tf-checkbox-path {
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+  transition: stroke-dashoffset var(--tf-dur-normal) var(--tf-ease);
+}
+.tf-checkbox.is-checked .tf-checkbox-path {
+  stroke-dashoffset: 0;
+}
 
 .workspace-leaf-content .taskflow-view-container {
   padding: 0;
@@ -43,14 +673,14 @@
   gap: 8px;
   width: 100%;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--tf-radius-lg);
   border: none;
   background: transparent;
-  color: #dc4c3e;
+  color: var(--tf-accent);
   font-weight: 600;
   cursor: pointer;
   text-align: left;
-  transition: background 0.12s ease;
+  transition: background var(--tf-dur-fast) var(--tf-ease);
 }
 
 .tf-quick-add-btn:hover {
@@ -61,8 +691,8 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #dc4c3e;
-  color: #fff;
+  background: var(--tf-accent-solid);
+  color: var(--tf-on-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -117,8 +747,8 @@
 }
 
 .tf-nav-item.is-active {
-  background: rgba(220, 76, 62, 0.14);
-  color: #dc4c3e;
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent);
   font-weight: 600;
 }
 
@@ -127,11 +757,11 @@
   color: var(--text-muted);
 }
 
-.tf-nav-icon.is-inbox { color: #246fe0; }
-.tf-nav-icon.is-today { color: #058527; }
-.tf-nav-icon.is-upcoming { color: #692ec2; }
-.tf-nav-icon.is-filters { color: #eb8909; }
-.tf-nav-item.is-active .tf-nav-icon { color: #dc4c3e; }
+.tf-nav-icon.is-inbox { color: var(--tf-p3); }
+.tf-nav-icon.is-today { color: var(--tf-today); }
+.tf-nav-icon.is-upcoming { color: var(--tf-upcoming); }
+.tf-nav-icon.is-filters { color: var(--tf-warning); }
+.tf-nav-item.is-active .tf-nav-icon { color: var(--tf-accent); }
 
 .tf-nav-label {
   flex: 1;
@@ -148,7 +778,7 @@
 }
 
 .tf-nav-count.is-overdue {
-  color: #dc4c3e;
+  color: var(--tf-overdue);
   font-weight: 600;
 }
 
@@ -469,21 +1099,21 @@
 }
 
 .tf-checkbox.is-p1 {
-  border-color: #d1453b;
-  background: rgba(209, 69, 59, 0.1);
-  color: #d1453b;
+  border-color: var(--tf-p1);
+  background: var(--tf-p1-soft);
+  color: var(--tf-p1);
 }
 
 .tf-checkbox.is-p2 {
-  border-color: #eb8909;
-  background: rgba(235, 137, 9, 0.1);
-  color: #eb8909;
+  border-color: var(--tf-p2);
+  background: var(--tf-p2-soft);
+  color: var(--tf-p2);
 }
 
 .tf-checkbox.is-p3 {
-  border-color: #246fe0;
-  background: rgba(36, 111, 224, 0.1);
-  color: #246fe0;
+  border-color: var(--tf-p3);
+  background: var(--tf-p3-soft);
+  color: var(--tf-p3);
 }
 
 .tf-checkbox.is-p4 {
@@ -495,7 +1125,7 @@
 .tf-board-card .tf-checkbox.is-checked {
   background: var(--text-muted);
   border-color: var(--text-muted);
-  color: #fff;
+  color: var(--tf-on-accent);
 }
 
 .tf-checkbox.is-checked .tf-checkbox-tick {
@@ -530,21 +1160,21 @@
 }
 
 .tf-meta-date.is-overdue {
-  color: #d1453b;
+  color: var(--tf-overdue);
   font-weight: 500;
 }
 
 .tf-meta-date.is-today {
-  color: #058527;
+  color: var(--tf-today);
   font-weight: 500;
 }
 
 .tf-meta-date.is-tomorrow {
-  color: #ad6200;
+  color: var(--tf-tomorrow);
 }
 
 .tf-meta-date.is-upcoming {
-  color: #692ec2;
+  color: var(--tf-upcoming);
 }
 
 .tf-meta-recurrence {
@@ -693,11 +1323,11 @@
   border: 1px solid var(--background-modifier-border);
 }
 
-.tf-chip.is-p1 { color: #d1453b; border-color: rgba(209, 69, 59, 0.4); }
-.tf-chip.is-p2 { color: #eb8909; border-color: rgba(235, 137, 9, 0.4); }
-.tf-chip.is-p3 { color: #246fe0; border-color: rgba(36, 111, 224, 0.4); }
-.tf-chip.is-date { color: #058527; }
-.tf-chip.is-recurrence { color: #692ec2; }
+.tf-chip.is-p1 { color: var(--tf-p1); border-color: var(--tf-p1-soft); }
+.tf-chip.is-p2 { color: var(--tf-p2); border-color: var(--tf-p2-soft); }
+.tf-chip.is-p3 { color: var(--tf-p3); border-color: var(--tf-p3-soft); }
+.tf-chip.is-date { color: var(--tf-today); }
+.tf-chip.is-recurrence { color: var(--tf-upcoming); }
 
 .tf-composer-toolbar {
   display: flex;
@@ -992,9 +1622,9 @@
   flex: 1;
 }
 
-.tf-flag-p1 { color: #d1453b; }
-.tf-flag-p2 { color: #eb8909; }
-.tf-flag-p3 { color: #246fe0; }
+.tf-flag-p1 { color: var(--tf-p1); }
+.tf-flag-p2 { color: var(--tf-p2); }
+.tf-flag-p3 { color: var(--tf-p3); }
 
 .tf-empty-state {
   display: flex;
@@ -1109,19 +1739,19 @@
 }
 
 .tf-cal-event-card.is-google {
-  border-left-color: #4285f4;
+  border-left-color: var(--tf-cal-google);
 }
 
 .tf-cal-event-card.is-microsoft {
-  border-left-color: #0078d4;
+  border-left-color: var(--tf-cal-microsoft);
 }
 
 .tf-cal-event-card.is-local {
-  border-left-color: #8b5cf6;
+  border-left-color: var(--tf-cal-local);
 }
 
 .tf-cal-event-card.is-india {
-  border-left-color: #ff9933;
+  border-left-color: var(--tf-cal-india);
 }
 
 .tf-cal-event-card.is-completed .tf-cal-title {
@@ -1155,23 +1785,23 @@
 }
 
 .tf-cal-provider-pill.is-google {
-  background: rgba(66, 133, 244, 0.14);
-  color: #4285f4;
+  background: var(--tf-cal-google-soft);
+  color: var(--tf-cal-google);
 }
 
 .tf-cal-provider-pill.is-microsoft {
-  background: rgba(0, 120, 212, 0.14);
-  color: #0078d4;
+  background: var(--tf-cal-microsoft-soft);
+  color: var(--tf-cal-microsoft);
 }
 
 .tf-cal-provider-pill.is-local {
-  background: rgba(139, 92, 246, 0.14);
-  color: #8b5cf6;
+  background: var(--tf-cal-local-soft);
+  color: var(--tf-cal-local);
 }
 
 .tf-cal-provider-pill.is-india {
-  background: rgba(255, 153, 51, 0.18);
-  color: #d97706;
+  background: var(--tf-cal-india-soft);
+  color: var(--tf-cal-india);
 }
 
 .tf-cal-time {
@@ -1389,15 +2019,15 @@
 }
 
 .tf-mini-cal-day.is-today {
-  border-color: #dc4c3e;
-  color: #dc4c3e;
+  border-color: var(--tf-accent);
+  color: var(--tf-accent);
   font-weight: 700;
 }
 
 .tf-mini-cal-day.is-selected {
-  background: #dc4c3e;
-  border-color: #dc4c3e;
-  color: #fff;
+  background: var(--tf-accent-solid);
+  border-color: var(--tf-accent-solid);
+  color: var(--tf-on-accent);
   font-weight: 700;
 }
 
@@ -3677,8 +4307,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tf-progress-fill {
+  .tf-shell .tf-progress-fill,
+  .tf-shell .tf-checkbox-path,
+  .tf-shell .tf-btn,
+  .tf-shell .tf-icon-btn,
+  .tf-shell .tf-segmented-btn,
+  .tf-shell .tf-tooltip-bubble {
     transition: none;
+  }
+  .tf-shell .tf-skeleton {
+    animation: none;
   }
 }
 
@@ -3722,16 +4360,17 @@
   .tf-collapse-btn,
   .tf-nav-row-action,
   .tf-reschedule-btn,
+  .tf-btn,
   .tf-btn-xs,
   .tf-mini-cal-day,
   .tf-date-cal-day,
   .tf-cal-cell-add {
-    min-width: 32px;
-    min-height: 32px;
+    min-width: 40px;
+    min-height: 40px;
   }
 
   .tf-nav-item {
-    min-height: 36px;
+    min-height: 40px;
   }
 }
 
@@ -3763,16 +4402,17 @@
 .is-mobile .tf-collapse-btn,
 .is-mobile .tf-nav-row-action,
 .is-mobile .tf-reschedule-btn,
+.is-mobile .tf-btn,
 .is-mobile .tf-btn-xs,
 .is-mobile .tf-mini-cal-day,
 .is-mobile .tf-date-cal-day,
 .is-mobile .tf-cal-cell-add {
-  min-width: 32px;
-  min-height: 32px;
+  min-width: 40px;
+  min-height: 40px;
 }
 
 .is-mobile .tf-nav-item {
-  min-height: 36px;
+  min-height: 40px;
 }
 
 @media (max-width: 680px) {

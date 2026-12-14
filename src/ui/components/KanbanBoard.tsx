@@ -18,6 +18,7 @@ import {
 } from "../../core/dateUtils";
 import { Priority, ProjectInfo, TaskItem } from "../../types";
 import { InlineTaskComposer } from "./InlineTaskComposer";
+import { Button, Checkbox, IconButton } from "./primitives";
 
 interface KanbanBoardProps {
   project: ProjectInfo;
@@ -166,19 +167,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     }}
                   >
                     <div className="tf-board-card-top">
-                      <button
-                        type="button"
-                        className={`tf-checkbox is-p${task.priority} ${
-                          task.completed ? "is-checked" : ""
-                        }`}
-                        onClick={() => void onToggle(task)}
-                      >
-                        <Check
-                          size={12}
-                          strokeWidth={3}
-                          className="tf-checkbox-tick"
-                        />
-                      </button>
+                      <Checkbox
+                        variant="priority"
+                        priority={task.priority}
+                        checked={task.completed}
+                        ariaLabel={task.completed ? "Mark incomplete" : "Complete task"}
+                        onChange={() => void onToggle(task)}
+                      />
 
                       <div
                         className="tf-board-card-title"
@@ -188,25 +183,24 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                       </div>
 
                       <div className="tf-board-card-tools">
-                        <span className="tf-drag-handle" title="Drag to move">
+                        <span className="tf-drag-handle" title="Drag to move" aria-hidden="true">
                           <GripVertical size={13} />
                         </span>
-                        <button
-                          type="button"
-                          className="tf-action-btn"
-                          title="Open in note"
+                        <IconButton
+                          size="xs"
+                          ariaLabel="Open task in note"
                           onClick={() => void onOpenNote(task)}
                         >
                           <FileText size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className="tf-action-btn is-danger"
-                          title="Delete task"
+                        </IconButton>
+                        <IconButton
+                          size="xs"
+                          danger
+                          ariaLabel="Delete task"
                           onClick={() => void onDelete(task)}
                         >
                           <Trash2 size={12} />
-                        </button>
+                        </IconButton>
                       </div>
                     </div>
 
@@ -300,16 +294,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               autoFocus
             />
             <div className="tf-composer-actions">
-              <button
-                type="button"
-                className="tf-btn-cancel"
-                onClick={() => setAddingSection(false)}
-              >
+              <Button variant="secondary" size="sm" onClick={() => setAddingSection(false)}>
                 Cancel
-              </button>
-              <button type="submit" className="tf-btn-save">
+              </Button>
+              <Button type="submit" variant="primary" size="sm">
                 Add section
-              </button>
+              </Button>
             </div>
           </form>
         ) : (

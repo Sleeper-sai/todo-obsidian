@@ -18,6 +18,7 @@ import {
   parseLocalDate,
 } from "../../core/dateUtils";
 import { isValidRecurrence } from "../../core/recurrence";
+import { Button, IconButton, Popover } from "./primitives";
 
 interface DatePickerPopoverProps {
   dueDate: string | null;
@@ -153,11 +154,12 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   };
 
   return (
-    <div
+    <Popover
+      open
+      onClose={onClose}
+      ariaLabel={title ?? "Schedule task"}
+      align="left"
       className="tf-date-popover"
-      role="dialog"
-      aria-label={title ?? "Schedule task"}
-      onClick={(e) => e.stopPropagation()}
     >
       {title && <div className="tf-date-popover-header">{title}</div>}
 
@@ -232,22 +234,20 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         <div className="tf-date-cal-nav">
           <span className="tf-date-cal-title">{monthLabel}</span>
           <div className="tf-date-cal-arrows">
-            <button
-              type="button"
-              className="tf-btn-ghost tf-btn-xs"
-              aria-label="Previous month"
+            <IconButton
+              size="xs"
+              ariaLabel="Previous month"
               onClick={prevMonth}
             >
               <ChevronLeft size={14} />
-            </button>
-            <button
-              type="button"
-              className="tf-btn-ghost tf-btn-xs"
-              aria-label="Next month"
+            </IconButton>
+            <IconButton
+              size="xs"
+              ariaLabel="Next month"
               onClick={nextMonth}
             >
               <ChevronRight size={14} />
-            </button>
+            </IconButton>
           </div>
         </div>
 
@@ -339,23 +339,19 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       )}
 
       <div className="tf-date-popover-footer">
-        <button
-          type="button"
-          className="tf-btn-secondary tf-btn-xs"
-          onClick={onClose}
-        >
+        <Button variant="secondary" size="xs" onClick={onClose}>
           Cancel
-        </button>
+        </Button>
         {!hideTimeAndRepeat && (
-          <button
-            type="button"
-            className="tf-btn-primary tf-btn-xs"
+          <Button
+            variant="primary"
+            size="xs"
             onClick={() => void handleSave()}
           >
             Save
-          </button>
+          </Button>
         )}
       </div>
-    </div>
+    </Popover>
   );
 };

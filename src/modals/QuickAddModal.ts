@@ -301,17 +301,17 @@ export class QuickAddModal extends Modal {
     const cancelBtn = buttonGroup.createEl("button", {
       text: "Cancel",
       type: "button",
-      cls: "taskflow-btn-secondary",
+      cls: "tf-btn tf-btn-secondary tf-btn-sm taskflow-btn-secondary",
     });
     const addAnotherBtn = buttonGroup.createEl("button", {
       text: "Add & Another",
       type: "button",
-      cls: "taskflow-btn-secondary",
+      cls: "tf-btn tf-btn-secondary tf-btn-sm taskflow-btn-secondary",
     });
     const submitBtn = buttonGroup.createEl("button", {
       text: "Add Task",
       type: "button",
-      cls: "taskflow-btn-primary mod-cta",
+      cls: "tf-btn tf-btn-primary tf-btn-sm taskflow-btn-primary mod-cta",
     });
 
     let detailsVisible = true;

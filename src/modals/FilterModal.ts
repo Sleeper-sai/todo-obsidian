@@ -50,7 +50,7 @@ export class FilterModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("tf-modal", "tf-filter-modal");
+    contentEl.addClass("tf-modal", "taskflow-modal", "tf-filter-modal");
 
     contentEl.createEl("h3", {
       text: this.existing ? "Edit Filter" : "Add Filter",

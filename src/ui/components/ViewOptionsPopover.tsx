@@ -10,6 +10,7 @@ import {
   ViewPreferences,
 } from "../../types";
 import { LabelSummary } from "../../store/taskStore";
+import { Button, Popover, SegmentedControl, SegmentedOption } from "./primitives";
 
 interface ViewOptionsPopoverProps {
   prefs: ViewPreferences;
@@ -39,61 +40,44 @@ export const ViewOptionsPopover: React.FC<ViewOptionsPopoverProps> = ({
   const filterLabel = prefs.filterLabel ?? "";
   const showCompleted = prefs.showCompleted ?? false;
 
+  const layoutOptions: SegmentedOption<ViewLayout>[] = [
+    { value: "list", label: "List", icon: <List size={13} /> },
+    ...(supportsBoardLayout
+      ? [{ value: "board" as const, label: "Board", icon: <LayoutGrid size={13} /> }]
+      : []),
+    ...(supportsCalendarLayout
+      ? [{ value: "calendar" as const, label: "Calendar", icon: <Calendar size={13} /> }]
+      : []),
+  ];
+
   return (
-    <div
+    <Popover
+      open
+      onClose={onClose}
+      ariaLabel="View options"
+      align="right"
       className="tf-view-popover"
-      role="dialog"
-      aria-label="View options"
-      onClick={(e) => e.stopPropagation()}
     >
       <div className="tf-view-popover-section">
         <div className="tf-view-popover-label">Layout</div>
-        <div className="tf-view-layout-pills">
-          <button
-            type="button"
-            className={`tf-view-pill ${layout === "list" ? "is-active" : ""}`}
-            onClick={() => onUpdatePrefs({ layout: "list" })}
-          >
-            <List size={13} /> List
-          </button>
-          {supportsBoardLayout && (
-            <button
-              type="button"
-              className={`tf-view-pill ${layout === "board" ? "is-active" : ""}`}
-              onClick={() => onUpdatePrefs({ layout: "board" })}
-            >
-              <LayoutGrid size={13} /> Board
-            </button>
-          )}
-          {supportsCalendarLayout && (
-            <button
-              type="button"
-              className={`tf-view-pill ${
-                layout === "calendar" ? "is-active" : ""
-              }`}
-              onClick={() => onUpdatePrefs({ layout: "calendar" })}
-            >
-              <Calendar size={13} /> Calendar
-            </button>
-          )}
-        </div>
+        <SegmentedControl
+          ariaLabel="View layout"
+          size="xs"
+          value={layout}
+          options={layoutOptions}
+          onChange={(next) => onUpdatePrefs({ layout: next })}
+        />
         {layout === "calendar" && supportsCalendarLayout && (
-          <div className="tf-view-layout-pills">
-            <button
-              type="button"
-              className={`tf-view-pill ${calMode === "month" ? "is-active" : ""}`}
-              onClick={() => onUpdatePrefs({ calendarMode: "month" })}
-            >
-              Month
-            </button>
-            <button
-              type="button"
-              className={`tf-view-pill ${calMode === "week" ? "is-active" : ""}`}
-              onClick={() => onUpdatePrefs({ calendarMode: "week" })}
-            >
-              Week
-            </button>
-          </div>
+          <SegmentedControl
+            ariaLabel="Calendar granularity"
+            size="xs"
+            value={calMode}
+            options={[
+              { value: "month", label: "Month" },
+              { value: "week", label: "Week" },
+            ]}
+            onChange={(next) => onUpdatePrefs({ calendarMode: next })}
+          />
         )}
       </div>
 
@@ -102,6 +86,7 @@ export const ViewOptionsPopover: React.FC<ViewOptionsPopoverProps> = ({
         <div className="tf-view-popover-row">
           <select
             className="tf-input-sm tf-view-select"
+            aria-label="Sort field"
             value={sortBy}
             onChange={(e) =>
               onUpdatePrefs({ sortBy: e.target.value as SortField })
@@ -116,6 +101,7 @@ export const ViewOptionsPopover: React.FC<ViewOptionsPopoverProps> = ({
           </select>
           <select
             className="tf-input-sm"
+            aria-label="Sort direction"
             value={sortDirection}
             onChange={(e) =>
               onUpdatePrefs({ sortDirection: e.target.value as SortDirection })
@@ -132,6 +118,7 @@ export const ViewOptionsPopover: React.FC<ViewOptionsPopoverProps> = ({
           <div className="tf-view-popover-label">Group by</div>
           <select
             className="tf-input-sm tf-view-select"
+            aria-label="Group tasks by"
             value={groupBy}
             onChange={(e) =>
               onUpdatePrefs({ groupBy: e.target.value as GroupField })
@@ -151,6 +138,7 @@ export const ViewOptionsPopover: React.FC<ViewOptionsPopoverProps> = ({
         <div className="tf-view-popover-row">
           <select
             className="tf-input-sm tf-view-select"
+            aria-label="Filter by priority"
             value={filterPriority}
             onChange={(e) => {
               const v = e.target.value;
@@ -168,6 +156,7 @@ export const ViewOptionsPopover: React.FC<ViewOptionsPopoverProps> = ({
 
           <select
             className="tf-input-sm tf-view-select"
+            aria-label="Filter by label"
             value={filterLabel ?? ""}
             onChange={(e) =>
               onUpdatePrefs({ filterLabel: e.target.value || null })
@@ -195,9 +184,9 @@ export const ViewOptionsPopover: React.FC<ViewOptionsPopoverProps> = ({
       </div>
 
       <div className="tf-view-popover-footer">
-        <button
-          type="button"
-          className="tf-btn-ghost tf-btn-xs"
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={() =>
             onUpdatePrefs({
               layout: "list",
@@ -211,15 +200,11 @@ export const ViewOptionsPopover: React.FC<ViewOptionsPopoverProps> = ({
           }
         >
           Reset
-        </button>
-        <button
-          type="button"
-          className="tf-btn-primary tf-btn-xs"
-          onClick={onClose}
-        >
+        </Button>
+        <Button variant="primary" size="xs" onClick={onClose}>
           Done
-        </button>
+        </Button>
       </div>
-    </div>
+    </Popover>
   );
 };
