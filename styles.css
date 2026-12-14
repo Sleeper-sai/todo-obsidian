@@ -5414,3 +5414,61 @@
   white-space: nowrap;
   text-align: left;
 }
+
+/* ==========================================================================
+   Step 5 UI Overhaul: Quick Add & Inline Composer Clickable Pills
+   ========================================================================== */
+
+.taskflow-quickadd-modal .tf-modal-quick-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+  margin: var(--tf-space-2) 0;
+}
+
+.taskflow-quickadd-modal .tf-qa-pill,
+.tf-shell .tf-qa-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tf-space-1);
+  padding: 4px var(--tf-space-2);
+  border-radius: var(--tf-radius-pill);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--tf-text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--tf-dur-fast) var(--tf-ease),
+    border-color var(--tf-dur-fast) var(--tf-ease),
+    color var(--tf-dur-fast) var(--tf-ease);
+}
+
+.taskflow-quickadd-modal .tf-qa-pill:hover,
+.tf-shell .tf-qa-pill:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.taskflow-quickadd-modal .tf-qa-pill.is-active,
+.tf-shell .tf-qa-pill.is-active {
+  background: var(--tf-accent-soft);
+  border-color: var(--tf-accent);
+  color: var(--tf-accent);
+  font-weight: 600;
+}
+
+.tf-shell .tf-composer-hint {
+  font-size: var(--tf-text-xs);
+  color: var(--text-faint);
+  margin-right: var(--tf-space-1);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .taskflow-quickadd-modal .tf-qa-pill,
+  .tf-shell .tf-qa-pill {
+    min-height: 40px;
+    padding: 0 var(--tf-space-3);
+  }
+}

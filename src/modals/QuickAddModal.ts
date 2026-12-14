@@ -38,6 +38,8 @@ export class QuickAddModal extends Modal {
   private defaultSection?: string | null;
   private options: QuickAddModalOptions;
 
+  private focusTimer: number | null = null;
+
   constructor(
     app: App,
     store: TaskStore,
@@ -84,17 +86,39 @@ export class QuickAddModal extends Modal {
 
     const previewEl = contentEl.createDiv({ cls: "taskflow-quickadd-preview" });
 
-    // Structured Task Details Form (works alongside or instead of NLP text)
+    // Clickable Quick Pills Row (Project / Date / Priority) + "More details" toggle
+    const quickPillsRow = contentEl.createDiv({
+      cls: "tf-modal-quick-pills",
+    });
+    const pillDateBtn = quickPillsRow.createEl("button", {
+      type: "button",
+      cls: "tf-qa-pill",
+      text: "📅 Today",
+    });
+    const pillPrioBtn = quickPillsRow.createEl("button", {
+      type: "button",
+      cls: "tf-qa-pill",
+      text: "⚑ Priority 4",
+    });
+    const pillProjBtn = quickPillsRow.createEl("button", {
+      type: "button",
+      cls: "tf-qa-pill",
+      text: "📁 Inbox",
+    });
+
+    // Structured Task Details Form (collapsed by default; expands with "More details")
     const detailsToggleRow = contentEl.createDiv({
       cls: "tf-modal-details-header",
     });
     const detailsToggleBtn = detailsToggleRow.createEl("button", {
       type: "button",
       cls: "tf-modal-details-toggle",
-      text: "▾ Task Details (Date, Time, Priority, Project, Labels, Repeat)",
+      text: "▸ More details",
+      attr: { "aria-expanded": "false" },
     });
 
     const detailsGrid = contentEl.createDiv({ cls: "tf-modal-details-grid" });
+    detailsGrid.style.display = "none";
 
     // 1. Due Date + Quick Chips
     const dateField = detailsGrid.createDiv({ cls: "tf-modal-field" });
@@ -314,14 +338,13 @@ export class QuickAddModal extends Modal {
       cls: "tf-btn tf-btn-primary tf-btn-sm taskflow-btn-primary mod-cta",
     });
 
-    let detailsVisible = true;
+    let detailsVisible = false;
     detailsToggleBtn.addEventListener("click", () => {
       detailsVisible = !detailsVisible;
       detailsGrid.style.display = detailsVisible ? "grid" : "none";
+      detailsToggleBtn.setAttribute("aria-expanded", String(detailsVisible));
       detailsToggleBtn.setText(
-        `${
-          detailsVisible ? "▾" : "▸"
-        } Task Details (Date, Time, Priority, Project, Labels, Repeat)`
+        detailsVisible ? "▾ Less details" : "▸ More details"
       );
     });
 
@@ -461,13 +484,41 @@ export class QuickAddModal extends Modal {
           e.preventDefault();
           applyAutocomplete(sug);
         });
+        if (idx === activeAcIndex) {
+          itemBtn.scrollIntoView({ block: "nearest" });
+        }
       });
+    };
+
+    const syncQuickPills = (resolved: ReturnType<typeof resolveEffectiveFields>) => {
+      pillDateBtn.setText(
+        resolved.dueDate
+          ? `📅 ${formatHumanDate(resolved.dueDate)}`
+          : "📅 Schedule"
+      );
+      pillDateBtn.toggleClass("is-active", Boolean(resolved.dueDate));
+
+      pillPrioBtn.setText(`⚑ P${resolved.priority}`);
+      pillPrioBtn.toggleClass("is-active", resolved.priority < 4);
+
+      const pName = resolved.projectQuery
+        ? resolved.projectQuery
+        : resolved.targetProjectPath
+          ? snapshot.projects.find(
+              (p) => p.filePath === resolved.targetProjectPath
+            )?.name ?? "Project"
+          : "Inbox";
+      pillProjBtn.setText(
+        `📁 ${pName}${resolved.targetSection ? ` / ${resolved.targetSection}` : ""}`
+      );
+      pillProjBtn.toggleClass("is-active", Boolean(resolved.targetProjectPath));
     };
 
     const renderPreview = () => {
       previewEl.empty();
       const raw = inputEl.value;
       const resolved = resolveEffectiveFields();
+      syncQuickPills(resolved);
       renderHighlightBackdrop(resolved.parsed.tokens);
       updateAutocomplete();
 
@@ -613,6 +664,34 @@ export class QuickAddModal extends Modal {
       }
     };
 
+    pillDateBtn.addEventListener("click", () => {
+      if (!dateInput.value) dateInput.value = today;
+      else if (dateInput.value === today) dateInput.value = tomorrow;
+      else if (dateInput.value === tomorrow) dateInput.value = nextWeek;
+      else dateInput.value = "";
+      renderPreview();
+      inputEl.focus();
+    });
+
+    pillPrioBtn.addEventListener("click", () => {
+      const curr = prioritySelect.value
+        ? parseInt(prioritySelect.value, 10)
+        : 4;
+      const next = curr === 4 ? 1 : curr === 1 ? 2 : curr === 2 ? 3 : 4;
+      prioritySelect.value = next === 4 ? "" : String(next);
+      renderPreview();
+      inputEl.focus();
+    });
+
+    pillProjBtn.addEventListener("click", () => {
+      const opts = ["", ...snapshot.projects.map((p) => p.filePath)];
+      const curIdx = opts.indexOf(projectSelect.value);
+      projectSelect.value = opts[(curIdx + 1) % opts.length] ?? "";
+      populateSections();
+      renderPreview();
+      inputEl.focus();
+    });
+
     todayBtn.addEventListener("click", () => {
       dateInput.value = today;
       renderPreview();
@@ -699,10 +778,20 @@ export class QuickAddModal extends Modal {
     submitBtn.addEventListener("click", () => void submitTask(false));
 
     renderPreview();
-    window.setTimeout(() => inputEl.focus(), 10);
+    if (this.focusTimer !== null) {
+      window.clearTimeout(this.focusTimer);
+    }
+    this.focusTimer = window.setTimeout(() => {
+      this.focusTimer = null;
+      inputEl.focus();
+    }, 10);
   }
 
   onClose(): void {
+    if (this.focusTimer !== null) {
+      window.clearTimeout(this.focusTimer);
+      this.focusTimer = null;
+    }
     this.contentEl.empty();
   }
 }

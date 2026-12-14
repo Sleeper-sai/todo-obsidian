@@ -88,11 +88,26 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  const focusTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (openSignal > 0 && !compact) {
       setIsOpen(true);
-      window.setTimeout(() => inputRef.current?.focus(), 10);
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+      focusTimerRef.current = window.setTimeout(() => {
+        focusTimerRef.current = null;
+        inputRef.current?.focus();
+      }, 10);
     }
   }, [openSignal, compact]);
 
@@ -189,6 +204,13 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
     setManualLabels("");
     setManualSection(defaultSection ?? "");
     setAcDismissed(false);
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null;
+      inputRef.current?.focus();
+    }, 0);
   };
 
   const applySuggestion = (sug: AutocompleteSuggestion) => {
@@ -201,7 +223,11 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
     setText(nextText);
     setCursorPos(nextCur);
     setAcIndex(0);
-    window.setTimeout(() => {
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null;
       if (inputRef.current) {
         inputRef.current.focus();
         inputRef.current.setSelectionRange(nextCur, nextCur);
@@ -303,7 +329,13 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
                 return;
               }
             }
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              void handleSubmit(e as unknown as React.FormEvent);
+              return;
+            }
             if (e.key === "Escape") {
+              e.preventDefault();
               setIsOpen(false);
             }
           }}
@@ -388,6 +420,14 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
       {showDetails && (
         <div className="tf-composer-details-row">
           <label className="tf-edit-field">
+            <span>Date</span>
+            <input
+              type="date"
+              value={effectiveDueDate ?? ""}
+              onChange={(e) => setManualDate(e.target.value || null)}
+            />
+          </label>
+          <label className="tf-edit-field">
             <span>Time</span>
             <input
               type="time"
@@ -467,77 +507,78 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
 
       <div className="tf-composer-toolbar">
         <div className="tf-composer-controls">
-          <input
-            type="date"
-            className="tf-composer-date"
-            value={effectiveDueDate ?? ""}
-            onChange={(e) => setManualDate(e.target.value || null)}
-            title="Due date"
-          />
           <button
             type="button"
-            className={`tf-mini-btn ${effectiveDueDate === today ? "is-active" : ""}`}
-            onClick={() => setManualDate(effectiveDueDate === today ? null : today)}
+            className={`tf-qa-pill ${effectiveDueDate ? "is-active" : ""}`}
+            onClick={() => {
+              if (!effectiveDueDate) setManualDate(today);
+              else if (effectiveDueDate === today) setManualDate(tomorrow);
+              else setManualDate(null);
+            }}
+            title="Cycle due date (Today / Tomorrow / Clear)"
           >
-            Today
-          </button>
-          <button
-            type="button"
-            className={`tf-mini-btn ${effectiveDueDate === tomorrow ? "is-active" : ""}`}
-            onClick={() =>
-              setManualDate(effectiveDueDate === tomorrow ? null : tomorrow)
-            }
-          >
-            Tomorrow
+            <Calendar size={12} />
+            <span>
+              {effectiveDueDate ? formatHumanDate(effectiveDueDate) : "Due date"}
+            </span>
           </button>
 
-          <select
-            className="tf-composer-select"
-            value={effectivePriority}
-            onChange={(e) =>
-              setManualPriority(parseInt(e.target.value, 10) as Priority)
-            }
-            title="Priority"
+          <button
+            type="button"
+            className={`tf-qa-pill ${effectivePriority < 4 ? "is-active" : ""}`}
+            onClick={() => {
+              const next: Priority =
+                effectivePriority === 4
+                  ? 1
+                  : effectivePriority === 1
+                    ? 2
+                    : effectivePriority === 2
+                      ? 3
+                      : 4;
+              setManualPriority(next);
+            }}
+            title="Cycle priority (P1–P4)"
           >
-            <option value={4}>P4</option>
-            <option value={3}>P3</option>
-            <option value={2}>P2</option>
-            <option value={1}>P1</option>
-          </select>
+            <Flag size={12} />
+            <span>P{effectivePriority}</span>
+          </button>
 
           {!defaultFilePath && (
-            <div className="tf-composer-proj-wrap">
+            <button
+              type="button"
+              className={`tf-qa-pill ${selectedFile ? "is-active" : ""}`}
+              onClick={() => {
+                const opts = ["", ...projects.map((p) => p.filePath)];
+                const idx = opts.indexOf(selectedFile);
+                setSelectedFile(opts[(idx + 1) % opts.length] ?? "");
+                setManualSection("");
+              }}
+              title="Cycle target project"
+            >
               <Folder size={12} />
-              <select
-                className="tf-composer-select"
-                value={selectedFile}
-                onChange={(e) => {
-                  setSelectedFile(e.target.value);
-                  setManualSection("");
-                }}
-                title="Target project"
-              >
-                <option value="">Inbox</option>
-                {projects.map((p) => (
-                  <option key={p.filePath} value={p.filePath}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+              <span>
+                {selectedFile
+                  ? projects.find((p) => p.filePath === selectedFile)?.name ??
+                    "Project"
+                  : "Inbox"}
+              </span>
+            </button>
           )}
 
           <button
             type="button"
-            className={`tf-mini-btn ${showDetails ? "is-active" : ""}`}
+            className={`tf-qa-pill ${showDetails ? "is-active" : ""}`}
+            aria-expanded={showDetails}
             onClick={() => setShowDetails((v) => !v)}
-            title="Show more task details (time, repeat, labels, section)"
+            title="Show more task details (date picker, time, repeat, labels, section)"
           >
-            <SlidersHorizontal size={11} /> Details
+            <SlidersHorizontal size={12} />
+            <span>{showDetails ? "Less details" : "More details"}</span>
           </button>
         </div>
 
         <div className="tf-composer-actions">
+          <span className="tf-composer-hint">Esc · ⌘/Ctrl+Enter</span>
           <Button variant="secondary" size="sm" onClick={() => setIsOpen(false)}>
             Cancel
           </Button>
