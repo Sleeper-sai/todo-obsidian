@@ -12,6 +12,15 @@ import {
   Toast,
 } from "../src/ui/components/primitives";
 
+vi.mock("obsidian", () => ({
+  App: class {},
+  Notice: class {},
+  PluginSettingTab: class {},
+  Setting: class {},
+}));
+
+import { maskCalendarLocation } from "../src/settings/TaskflowSettingTab";
+
 afterEach(() => {
   cleanup();
 });
@@ -224,5 +233,24 @@ describe("UI Primitives: Checkbox, SegmentedControl, Toast, EmptyState", () => {
     expect(screen.getByText("Capture your first task to get started.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add task" }));
     expect(onAction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Settings: Secret ICS URL masking", () => {
+  it("masks long Google/Outlook ICS URLs to at most first 30 chars + ... and leaves local paths readable", () => {
+    const googleSecret =
+      "https://calendar.google.com/calendar/ical/abc123privatekey999/basic.ics";
+    const masked = maskCalendarLocation(googleSecret, "url");
+    expect(masked).toBe("https://calendar.google.com/ca...");
+    expect(masked).not.toContain("abc123privatekey999");
+
+    const shortHttp = "http://localhost:8080/cal.ics";
+    const maskedShort = maskCalendarLocation(shortHttp, "url");
+    expect(maskedShort).toBe("http://localho...");
+    expect(maskedShort).not.toContain("cal.ics");
+
+    expect(maskCalendarLocation("Calendars/work.ics", "vault_path")).toBe(
+      "Calendars/work.ics"
+    );
   });
 });

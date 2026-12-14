@@ -5604,18 +5604,18 @@
 }
 
 .taskflow-settings .tf-cal-card-provider.is-google {
-  color: #4285f4;
-  background: rgba(66, 133, 244, 0.14);
+  color: var(--tf-cal-google);
+  background: var(--tf-cal-google-soft);
 }
 
 .taskflow-settings .tf-cal-card-provider.is-microsoft {
-  color: #0078d4;
-  background: rgba(0, 120, 212, 0.14);
+  color: var(--tf-cal-microsoft);
+  background: var(--tf-cal-microsoft-soft);
 }
 
 .taskflow-settings .tf-cal-card-provider.is-local {
-  color: #8b5cf6;
-  background: rgba(139, 92, 246, 0.14);
+  color: var(--tf-cal-local);
+  background: var(--tf-cal-local-soft);
 }
 
 .taskflow-settings .tf-cal-card-name {
@@ -5630,13 +5630,13 @@
 }
 
 .taskflow-settings .tf-cal-card-status.is-ok {
-  color: #058527;
-  background: rgba(5, 133, 39, 0.12);
+  color: var(--tf-today);
+  background: var(--tf-today-soft);
 }
 
 .taskflow-settings .tf-cal-card-status.is-error {
-  color: #dc4c3e;
-  background: rgba(220, 76, 62, 0.14);
+  color: var(--tf-overdue);
+  background: var(--tf-overdue-soft);
 }
 
 .taskflow-settings .tf-cal-card-status.is-disabled {
@@ -5685,5 +5685,16 @@
     width: 32px;
     height: 32px;
     min-width: 32px;
+  }
+}
+
+@media (max-width: 680px) {
+  .tf-shell .tf-cal-layout {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tf-shell .tf-cal-grid {
+    min-width: 520px;
   }
 }
