@@ -213,9 +213,9 @@ See [`docs/TODOIST_PARITY.md`](docs/TODOIST_PARITY.md) for the full technical de
 | --- | --- | --- |
 | Core task experience (Detail modal, indented descriptions, sub-tasks, DnD reorder/move, Undo/Redo, multi-select bulk actions, duplicate, copy link) | ✅ Done (Phase 1) | Persists to plain Markdown + lazy `^tf-` block IDs |
 | Advanced dates, `every!` / Nth-weekday recurrence, deadlines, Quick Add autocomplete, reminders | ✅ Done (Phase 2) | `DatePickerPopover`, `⏱` durations, `🎯` deadlines, `🔔` reminders + snooze, `#`/`@`/`/` autocomplete & highlighting |
-| Custom query filters, sort/group controls, sub-projects, section actions | ✅ Done (Phase 3) | Tokenizer/parser/evaluator (`filterQuery.ts`), List/Board/Calendar layouts, Sort & Group, Upcoming week strip, collapsible sub-projects, project/section actions |
+| Custom query filters, sort/group controls, sub-projects, section actions | 🟡 Partial (Core & List Done; Board Section Ops Missing) | `filterQuery.ts` AST engine, List/Board/Calendar layouts, Sort & Group, Upcoming week strip, collapsible sub-projects; Project actions + List-view section collapse/rename/add above-below/drag-reorder (`KanbanBoard` columns support `+ Add section` only) |
 | `Ctrl/Cmd+K` search, single-key shortcuts, completed history, Karma/goals, templates | ✅ Done (Phase 4) | Fuzzy Command Palette (`Ctrl/Cmd+K`), configurable Todoist shortcuts & `?` cheat-sheet, Completed activity log, Karma/goals/streaks, vault-wide Label manager, Markdown task/project templates, extended settings & ARIA |
-| Virtualization for 10k+ tasks, conflict-retry hardening, full round-trip fuzz tests | ✅ Done (Phase 5) | `VirtualizedTaskList` windowing (>80 rows), conflict-safe `vault.process` re-parse & `-1` abort guard, `registerDomEvent` / `registerInterval` cleanup, CRLF/tab/fence round-trip & 10k-task benchmark suite |
+| Virtualization for 10k+ tasks, conflict-retry hardening, full round-trip fuzz tests | ✅ Done (Phase 5) | `VirtualizedTaskList` windowing (>80 rows in list views), conflict-safe `vault.process` re-parse & `-1` abort guard, `registerDomEvent` / `registerInterval` cleanup, mobile touch targets (`>= 32px`), CRLF/tab/fence round-trip & 10k-task benchmark tests |
 | Multi-user assignees, cloud sync, Todoist API sync, email-to-task, mobile home widgets | ⛔ Out of Scope | Deliberately excluded (100% local Markdown) |
 
 ---
@@ -286,7 +286,7 @@ Then in Obsidian: **Settings → Community plugins → Turn on community plugins
 
 ```bash
 npm install
-npm test      # Runs Vitest unit tests (tests/core.test.ts)
+npm test      # Runs Vitest test suites (tests/core, markdownSafety, features, benchmark)
 npm run dev   # Watches src/ and rebuilds main.js
 npm run build # Runs TypeScript typecheck + production esbuild bundle
 ```
