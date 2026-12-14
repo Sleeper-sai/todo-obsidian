@@ -15,6 +15,7 @@ export interface SavedFilter {
 }
 
 export type ViewDensity = "comfortable" | "compact";
+export type FontScale = "compact" | "default" | "large";
 
 export interface ViewPreferences {
   layout?: ViewLayout;
@@ -277,6 +278,9 @@ export interface TaskflowSettings {
   smartDateRecognition: boolean;
   subtaskAutoComplete: SubtaskAutoCompleteBehavior;
   themeAccent: ThemeAccent;
+  defaultDensity?: ViewDensity;
+  fontScale?: FontScale;
+  showTaskDescriptions?: boolean;
   dailyGoal: number;
   weeklyGoal: number;
   confirmBeforeDelete: boolean;
@@ -307,6 +311,9 @@ export const DEFAULT_SETTINGS: TaskflowSettings = {
   smartDateRecognition: true,
   subtaskAutoComplete: "ask",
   themeAccent: "todoist",
+  defaultDensity: "comfortable",
+  fontScale: "default",
+  showTaskDescriptions: true,
   dailyGoal: 5,
   weeklyGoal: 25,
   confirmBeforeDelete: true,

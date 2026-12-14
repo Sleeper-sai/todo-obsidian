@@ -446,7 +446,8 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     currentPrefs.layout ??
     (activeProject?.defaultDisplayMode === "board" ? "board" : "list");
   const calendarMode = currentPrefs.calendarMode ?? "month";
-  const effectiveDensity = currentPrefs.density ?? "comfortable";
+  const effectiveDensity =
+    currentPrefs.density ?? plugin.settings.defaultDensity ?? "comfortable";
   const sidebarPrefs = plugin.store.getViewPreferences("__sidebar__");
   const collapsedSidebarSections = sidebarPrefs.collapsedSidebarSections ?? [];
 
@@ -2155,6 +2156,10 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       className="tf-shell"
       data-tf-accent={plugin.settings.themeAccent ?? "todoist"}
       data-tf-density={effectiveDensity}
+      data-tf-font-scale={plugin.settings.fontScale ?? "default"}
+      data-tf-descriptions={
+        plugin.settings.showTaskDescriptions === false ? "hidden" : "shown"
+      }
       role="application"
       aria-label="TodoFlow task workspace"
     >

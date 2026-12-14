@@ -5472,3 +5472,218 @@
     padding: 0 var(--tf-space-3);
   }
 }
+
+/* ==========================================================================
+   Step 6 UI Overhaul: Settings Sections, Appearance Swatches & Font Scale, Calendar Cards
+   ========================================================================== */
+
+.tf-shell[data-tf-font-scale="compact"] {
+  --tf-text-xs: 11px;
+  --tf-text-sm: 12px;
+  --tf-text-md: 13px;
+  --tf-text-lg: 15px;
+  --tf-text-xl: 18px;
+}
+
+.tf-shell[data-tf-font-scale="large"] {
+  --tf-text-xs: 13px;
+  --tf-text-sm: 14.5px;
+  --tf-text-md: 16px;
+  --tf-text-lg: 18px;
+  --tf-text-xl: 22px;
+}
+
+.tf-shell[data-tf-descriptions="hidden"] .tf-task-description-preview,
+.tf-shell[data-tf-descriptions="hidden"] .tf-board-card-desc {
+  display: none;
+}
+
+.taskflow-settings .tf-settings-section {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  background: var(--background-primary);
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+
+.taskflow-settings .tf-settings-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: var(--background-secondary);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-normal);
+  list-style: none;
+}
+
+.taskflow-settings .tf-settings-summary::after {
+  content: "+";
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.taskflow-settings .tf-settings-section[open] > .tf-settings-summary {
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.taskflow-settings .tf-settings-section[open] > .tf-settings-summary::after {
+  content: "−";
+}
+
+.taskflow-settings .tf-settings-section-body {
+  padding: 8px 16px 14px;
+}
+
+.taskflow-settings .tf-settings-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+}
+
+.taskflow-settings .tf-settings-swatch {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
+}
+
+.taskflow-settings .tf-settings-swatch.is-selected {
+  border-color: var(--text-normal);
+  transform: scale(1.08);
+}
+
+.taskflow-settings .tf-cal-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+
+.taskflow-settings .tf-cal-source-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+
+.taskflow-settings .tf-cal-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.taskflow-settings .tf-cal-card-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.taskflow-settings .tf-cal-card-provider {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.taskflow-settings .tf-cal-card-provider.is-google {
+  color: #4285f4;
+  background: rgba(66, 133, 244, 0.14);
+}
+
+.taskflow-settings .tf-cal-card-provider.is-microsoft {
+  color: #0078d4;
+  background: rgba(0, 120, 212, 0.14);
+}
+
+.taskflow-settings .tf-cal-card-provider.is-local {
+  color: #8b5cf6;
+  background: rgba(139, 92, 246, 0.14);
+}
+
+.taskflow-settings .tf-cal-card-name {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.taskflow-settings .tf-cal-card-status {
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.taskflow-settings .tf-cal-card-status.is-ok {
+  color: #058527;
+  background: rgba(5, 133, 39, 0.12);
+}
+
+.taskflow-settings .tf-cal-card-status.is-error {
+  color: #dc4c3e;
+  background: rgba(220, 76, 62, 0.14);
+}
+
+.taskflow-settings .tf-cal-card-status.is-disabled {
+  color: var(--text-muted);
+  background: var(--background-modifier-hover);
+}
+
+.taskflow-settings .tf-cal-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.taskflow-settings .tf-cal-card-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.taskflow-settings .tf-cal-card-location-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.taskflow-settings .tf-cal-card-location {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .taskflow-settings .tf-settings-swatch {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+  }
+}
