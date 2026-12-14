@@ -191,6 +191,8 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  height: auto;
+  box-shadow: none;
   border-radius: var(--tf-radius-md);
   font-weight: 500;
   cursor: pointer;
@@ -300,28 +302,56 @@
   color: var(--text-normal);
 }
 
-.tf-shell .tf-icon-btn {
+.tf-shell .tf-icon-btn,
+.taskflow-modal .tf-icon-btn,
+.taskflow-quickadd-modal .tf-icon-btn,
+.tf-popover .tf-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  margin: 0;
+  height: auto;
   border: none;
+  box-shadow: none;
   border-radius: var(--tf-radius-md);
-  background: transparent;
+  background-color: transparent;
   color: var(--text-muted);
   cursor: pointer;
+  flex-shrink: 0;
   transition: background-color var(--tf-dur-fast) var(--tf-ease),
     color var(--tf-dur-fast) var(--tf-ease);
 }
-.tf-shell .tf-icon-btn-xs { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
-.tf-shell .tf-icon-btn-sm { width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
-.tf-shell .tf-icon-btn-md { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+.tf-shell .tf-icon-btn svg,
+.taskflow-modal .tf-icon-btn svg,
+.taskflow-quickadd-modal .tf-icon-btn svg,
+.tf-popover .tf-icon-btn svg {
+  flex-shrink: 0;
+  display: block;
+}
+.tf-shell .tf-icon-btn-xs,
+.taskflow-modal .tf-icon-btn-xs,
+.taskflow-quickadd-modal .tf-icon-btn-xs,
+.tf-popover .tf-icon-btn-xs { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
+.tf-shell .tf-icon-btn-sm,
+.taskflow-modal .tf-icon-btn-sm,
+.taskflow-quickadd-modal .tf-icon-btn-sm,
+.tf-popover .tf-icon-btn-sm { width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
+.tf-shell .tf-icon-btn-md,
+.taskflow-modal .tf-icon-btn-md,
+.taskflow-quickadd-modal .tf-icon-btn-md,
+.tf-popover .tf-icon-btn-md { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
 .tf-shell .tf-icon-btn:hover,
-.tf-shell .tf-icon-btn.is-active {
-  background: var(--background-modifier-hover);
+.tf-shell .tf-icon-btn.is-active,
+.taskflow-modal .tf-icon-btn:hover,
+.taskflow-quickadd-modal .tf-icon-btn:hover,
+.tf-popover .tf-icon-btn:hover {
+  background-color: var(--background-modifier-hover);
   color: var(--text-normal);
 }
-.tf-shell .tf-icon-btn.is-danger:hover {
-  background: var(--tf-overdue-soft);
+.tf-shell .tf-icon-btn.is-danger:hover,
+.tf-popover .tf-icon-btn.is-danger:hover {
+  background-color: var(--tf-overdue-soft);
   color: var(--tf-overdue);
 }
 
@@ -667,15 +697,17 @@
   gap: 8px;
 }
 
-.tf-quick-add-btn {
+.tf-shell .tf-quick-add-btn {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 8px 10px;
+  height: auto;
+  padding: 6px 10px;
   border-radius: var(--tf-radius-lg);
   border: none;
-  background: transparent;
+  box-shadow: none;
+  background-color: transparent;
   color: var(--tf-accent);
   font-weight: 600;
   cursor: pointer;
@@ -683,8 +715,8 @@
   transition: background var(--tf-dur-fast) var(--tf-ease);
 }
 
-.tf-quick-add-btn:hover {
-  background: var(--background-modifier-hover);
+.tf-shell .tf-quick-add-btn:hover {
+  background-color: var(--background-modifier-hover);
 }
 
 .tf-quick-add-plus {
@@ -726,28 +758,31 @@
   gap: 2px;
 }
 
-.tf-nav-item {
+.tf-shell .tf-nav-item {
   display: flex;
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 7px 10px;
+  height: auto;
+  padding: 6px 10px;
   border: none;
+  box-shadow: none;
   border-radius: 6px;
-  background: transparent;
+  background-color: transparent;
   color: var(--text-normal);
   cursor: pointer;
   text-align: left;
   font-size: 13.5px;
+  font-weight: 400;
   transition: background 0.12s ease;
 }
 
-.tf-nav-item:hover {
-  background: var(--background-modifier-hover);
+.tf-shell .tf-nav-item:hover {
+  background-color: var(--background-modifier-hover);
 }
 
-.tf-nav-item.is-active {
-  background: var(--tf-accent-soft);
+.tf-shell .tf-nav-item.is-active {
+  background-color: var(--tf-accent-soft);
   color: var(--tf-accent);
   font-weight: 600;
 }
@@ -5697,4 +5732,86 @@
   .tf-shell .tf-cal-grid {
     min-width: 520px;
   }
+}
+
+/* Obsidian default button normalization across all custom TodoFlow controls */
+.tf-shell .tf-sidebar-section-toggle,
+.tf-shell .tf-mini-cal-toggle,
+.tf-shell .tf-reschedule-btn,
+.tf-shell .tf-meta-project,
+.tf-shell .tf-breadcrumb-link,
+.tf-shell .tf-detail-panel-crumb,
+.tf-shell .tf-cal-pill-title,
+.tf-shell .tf-cal-more-btn,
+.tf-shell .tf-date-quick-item,
+.tf-shell .tf-menu-item,
+.tf-shell .tf-menu-prio-btn,
+.tf-shell .tf-action-btn,
+.tf-shell .tf-collapse-btn,
+.tf-shell .tf-select-box,
+.tf-shell .tf-checkbox,
+.tf-shell .tf-badge-remove,
+.tf-shell .tf-segmented-btn,
+.tf-shell .tf-upcoming-day-pill,
+.tf-shell .tf-meta-rail-btn,
+.tf-shell .tf-inline-trigger {
+  box-shadow: none;
+  height: auto;
+}
+
+.tf-shell .tf-sidebar-section-toggle,
+.tf-shell .tf-mini-cal-toggle,
+.tf-shell .tf-collapse-btn,
+.tf-shell .tf-action-btn,
+.tf-shell .tf-reschedule-btn,
+.tf-shell .tf-meta-project,
+.tf-shell .tf-cal-pill-title,
+.tf-shell .tf-inline-trigger {
+  background-color: transparent;
+}
+
+.tf-shell .tf-checkbox,
+.tf-shell .tf-select-box,
+.tf-shell .tf-collapse-btn,
+.tf-shell .tf-badge-remove,
+.tf-shell .tf-mini-cal-day {
+  padding: 0;
+  box-shadow: none;
+}
+
+.tf-shell .tf-date-cal-day {
+  padding: 4px 0;
+  box-shadow: none;
+}
+
+.tf-shell .tf-mini-btn,
+.taskflow-quickadd-modal .tf-mini-btn,
+.tf-shell .tf-ac-item,
+.taskflow-quickadd-modal .tf-ac-item,
+.taskflow-quickadd-modal .tf-modal-details-toggle,
+.tf-shell .tf-filter-card,
+.tf-shell .tf-meta-label,
+.tf-shell .tf-qa-pill,
+.taskflow-quickadd-modal .tf-qa-pill {
+  box-shadow: none;
+  height: auto;
+}
+
+.taskflow-quickadd-modal .tf-modal-details-toggle,
+.tf-shell .tf-ac-item,
+.taskflow-quickadd-modal .tf-ac-item {
+  background-color: transparent;
+}
+
+.tf-shell .tf-mini-cal-toggle:hover,
+.tf-shell .tf-sidebar-section-toggle:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.tf-shell .tf-mini-cal-toggle {
+  padding: 3px 6px;
+}
+
+.tf-shell .tf-sidebar-section-toggle {
+  padding: 3px 6px;
 }
