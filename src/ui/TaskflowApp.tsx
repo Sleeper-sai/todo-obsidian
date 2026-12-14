@@ -27,7 +27,11 @@ import { evaluateFilterNode, validateFilterQuery } from "../core/filterQuery";
 import { groupTasksList, sortTasksList } from "../core/sortAndGroup";
 import { FilterModal } from "../modals/FilterModal";
 import { ParentCompleteModal } from "../modals/ParentCompleteModal";
-import { ProjectSettingsModal, TextPromptModal } from "../modals/ProjectModal";
+import {
+  ConfirmActionModal,
+  ProjectSettingsModal,
+  TextPromptModal,
+} from "../modals/ProjectModal";
 import { TaskStoreSnapshot } from "../store/taskStore";
 import { ToastState } from "../store/undoManager";
 import {
@@ -330,7 +334,16 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         });
       } else if (matchBind(shortcuts.deleteTask) || e.key === "#") {
         e.preventDefault();
-        void plugin.store.deleteTask(focusedTask);
+        if (plugin.settings.confirmBeforeDelete) {
+          new ConfirmActionModal(plugin.app, {
+            title: "Delete task",
+            body: `Delete "${focusedTask.title}" from ${focusedTask.filePath}?`,
+            confirmLabel: "Delete",
+            onConfirm: () => void plugin.store.deleteTask(focusedTask),
+          }).open();
+        } else {
+          void plugin.store.deleteTask(focusedTask);
+        }
       }
     };
 
@@ -1724,6 +1737,68 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     return null;
   };
 
+  const visibleViewTasks = useMemo(() => {
+    if (!snapshot.isLoaded) return [];
+    let base: TaskItem[] = [];
+    if (searchQuery.trim()) {
+      base = snapshot.tasks;
+    } else if (
+      selectedDate &&
+      (activeView.kind === "today" ||
+        activeView.kind === "upcoming" ||
+        activeView.kind === "calendar")
+    ) {
+      base = snapshot.tasks;
+    } else if (activeView.kind === "inbox") {
+      base = snapshot.inboxProject?.sections.flatMap((s) => s.tasks) ?? [];
+    } else if (activeView.kind === "today") {
+      base = snapshot.tasks.filter(
+        (t) =>
+          (t.dueDate !== null && t.dueDate <= today) ||
+          (showCompleted && t.completed && t.completedDate === today)
+      );
+    } else if (activeView.kind === "upcoming") {
+      base = snapshot.tasks.filter((t) => !t.completed && t.dueDate !== null);
+    } else if (activeView.kind === "custom-filter" && activeFilter) {
+      const check = validateFilterQuery(activeFilter.query);
+      if (check.valid && check.ast) {
+        const ctx = {
+          todayStr: today,
+          projectsByPath,
+          inboxPath: plugin.settings.inboxPath,
+        };
+        const ast = check.ast;
+        base = snapshot.tasks.filter((t) => evaluateFilterNode(ast, t, ctx));
+      }
+    } else if (activeView.kind === "priority") {
+      base = snapshot.tasks.filter((t) => t.priority === activeView.priority);
+    } else if (activeView.kind === "label") {
+      base = snapshot.tasks.filter((t) =>
+        t.labels.some(
+          (l) => l.toLowerCase() === activeView.label.toLowerCase()
+        )
+      );
+    } else if (activeView.kind === "project" && activeProject) {
+      base = activeProject.sections.flatMap((s) => s.tasks);
+    }
+    return base.filter(filterTask);
+  }, [
+    snapshot.isLoaded,
+    snapshot.tasks,
+    snapshot.inboxProject,
+    searchQuery,
+    selectedDate,
+    activeView,
+    activeFilter,
+    activeProject,
+    showCompleted,
+    today,
+    projectsByPath,
+    plugin.settings.inboxPath,
+    priorityFilter,
+    labelFilter,
+  ]);
+
   const completedTodayCount = useMemo(
     () =>
       snapshot.tasks.filter(
@@ -1985,12 +2060,11 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
 
         <BulkActionBar
           selectedCount={selectedIds.size}
-          totalVisibleCount={snapshot.tasks.filter(filterTask).length}
+          totalVisibleCount={visibleViewTasks.length}
           projects={snapshot.projects}
           inboxFile={plugin.settings.inboxPath}
           onSelectAll={() => {
-            const allFiltered = snapshot.tasks.filter(filterTask);
-            setSelectedIds(new Set(allFiltered.map((t) => t.id)));
+            setSelectedIds(new Set(visibleViewTasks.map((t) => t.id)));
           }}
           onClearSelection={() => setSelectedIds(new Set())}
           onBulkComplete={async () => {
@@ -2032,8 +2106,23 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           }}
           onBulkDelete={async () => {
             const targets = snapshot.tasks.filter((t) => selectedIds.has(t.id));
-            setSelectedIds(new Set());
-            await plugin.store.bulkDelete(targets);
+            if (targets.length === 0) return;
+            const runDelete = async () => {
+              setSelectedIds(new Set());
+              await plugin.store.bulkDelete(targets);
+            };
+            if (plugin.settings.confirmBeforeDelete) {
+              new ConfirmActionModal(plugin.app, {
+                title: "Delete selected tasks",
+                body: `Delete ${targets.length} selected ${
+                  targets.length === 1 ? "task" : "tasks"
+                } from their Markdown files?`,
+                confirmLabel: "Delete",
+                onConfirm: () => void runDelete(),
+              }).open();
+            } else {
+              await runDelete();
+            }
           }}
         />
 
