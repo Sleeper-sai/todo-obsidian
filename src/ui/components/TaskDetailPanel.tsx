@@ -538,7 +538,17 @@ export const TaskDetailPanel: React.FC<TaskDetailPanelProps> = ({
                   <Flag size={13} /> Priority
                 </span>
                 <span className="tf-meta-rail-v">
-                  <Badge tone={`p${task.priority}` as "p1" | "p2" | "p3" | "p4"}>
+                  <Badge
+                    tone={
+                      task.priority === 1
+                        ? "p1"
+                        : task.priority === 2
+                          ? "p2"
+                          : task.priority === 3
+                            ? "p3"
+                            : "p4"
+                    }
+                  >
                     P{task.priority}
                   </Badge>
                 </span>
@@ -767,9 +777,8 @@ export const TaskDetailPanel: React.FC<TaskDetailPanelProps> = ({
                           ? Math.max(1, parseInt(durationDraft.trim(), 10))
                           : null;
                         void commitUpdate({
-                          durationMinutes: Number.isFinite(n as number)
-                            ? n
-                            : null,
+                          durationMinutes:
+                            n !== null && Number.isFinite(n) ? n : null,
                         });
                       }}
                     />

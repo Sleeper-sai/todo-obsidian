@@ -236,13 +236,11 @@ export class CalendarManager {
       return [];
     }
 
-    if (!Platform.isDesktopApp) {
+    if (!Platform.isDesktop) {
       throw new Error("Local filesystem paths are only supported on Desktop.");
     }
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const fs = require("fs") as typeof import("fs");
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const path = require("path") as typeof import("path");
+    const fs = await import("fs");
+    const path = await import("path");
 
     const stat = await fs.promises.stat(source.location);
     if (stat.isFile()) {

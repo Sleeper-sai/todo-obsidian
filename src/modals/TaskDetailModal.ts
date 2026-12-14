@@ -657,9 +657,10 @@ export class TaskDetailModal extends Modal {
       dueDate: this.dueDateVal || null,
       dueTime: this.dueTimeVal || null,
       deadline: this.deadlineVal || null,
-      durationMinutes: Number.isFinite(parsedDuration as number)
-        ? parsedDuration
-        : null,
+      durationMinutes:
+        parsedDuration !== null && Number.isFinite(parsedDuration)
+          ? parsedDuration
+          : null,
       reminder: this.reminderVal.trim() || null,
       labels: cleanLabels,
       recurrence: cleanRecurrence,

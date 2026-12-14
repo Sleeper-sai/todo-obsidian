@@ -225,6 +225,7 @@ export class App {
   vault: InMemoryVault;
   fileManager: {
     renameFile: (file: TFile, newPath: string) => Promise<void>;
+    trashFile: (file: TAbstractFile) => Promise<boolean>;
   };
   workspace = {
     onLayoutReady: (cb: () => void) => cb(),
@@ -247,6 +248,10 @@ export class App {
         file.basename = newFile.basename;
         file.parent = newFile.parent;
         vault.tfiles.set(normNew, file);
+      },
+      trashFile: async (file: TAbstractFile) => {
+        await vault.trash(file, true);
+        return true;
       },
     };
   }

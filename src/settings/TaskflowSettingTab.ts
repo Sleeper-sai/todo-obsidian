@@ -79,8 +79,6 @@ export class TaskflowSettingTab extends PluginSettingTab {
     containerEl.empty();
     containerEl.addClass("taskflow-settings");
 
-    new Setting(containerEl).setName("TodoFlow").setHeading();
-
     // ---------------- 1. General ----------------
     const generalEl = this.createSection(containerEl, "General");
 
@@ -302,7 +300,7 @@ export class TaskflowSettingTab extends PluginSettingTab {
     for (const preset of ACCENT_PRESETS) {
       const btn = swatchRow.createEl("button", {
         type: "button",
-        cls: `tf-settings-swatch ${
+        cls: `tf-settings-swatch is-swatch-${preset.id} ${
           currentAccent === preset.id ? "is-selected" : ""
         }`,
         attr: {
@@ -311,12 +309,13 @@ export class TaskflowSettingTab extends PluginSettingTab {
           "aria-pressed": String(currentAccent === preset.id),
         },
       });
-      btn.style.background = preset.color;
-      btn.addEventListener("click", async () => {
-        this.plugin.settings.themeAccent = preset.id;
-        await this.plugin.saveSettings();
-        this.plugin.store.refreshFromSettings();
-        this.display();
+      btn.addEventListener("click", () => {
+        void (async () => {
+          this.plugin.settings.themeAccent = preset.id;
+          await this.plugin.saveSettings();
+          this.plugin.store.refreshFromSettings();
+          this.display();
+        })();
       });
     }
 
@@ -564,12 +563,14 @@ export class TaskflowSettingTab extends PluginSettingTab {
           attr: { "aria-label": `Enable ${src.name}` },
         });
         checkbox.checked = src.enabled;
-        checkbox.addEventListener("change", async () => {
-          src.enabled = checkbox.checked;
-          await this.plugin.saveSettings();
-          this.plugin.calendar.refreshSourceCount();
-          void this.plugin.calendar.syncAll();
-          this.display();
+        checkbox.addEventListener("change", () => {
+          void (async () => {
+            src.enabled = checkbox.checked;
+            await this.plugin.saveSettings();
+            this.plugin.calendar.refreshSourceCount();
+            void this.plugin.calendar.syncAll();
+            this.display();
+          })();
         });
         toggleLabel.createSpan({ text: src.enabled ? "On" : "Off" });
 
@@ -579,12 +580,14 @@ export class TaskflowSettingTab extends PluginSettingTab {
             text: "Confirm delete",
             cls: "tf-btn tf-btn-danger tf-btn-xs mod-warning",
           });
-          confirmBtn.addEventListener("click", async () => {
-            this.confirmDeleteSourceId = null;
-            this.revealedSourceIds.delete(src.id);
-            await this.plugin.calendar.removeSource(src.id);
-            new Notice(`Removed ${src.name}`);
-            this.display();
+          confirmBtn.addEventListener("click", () => {
+            void (async () => {
+              this.confirmDeleteSourceId = null;
+              this.revealedSourceIds.delete(src.id);
+              await this.plugin.calendar.removeSource(src.id);
+              new Notice(`Removed ${src.name}`);
+              this.display();
+            })();
           });
 
           const cancelBtn = controls.createEl("button", {

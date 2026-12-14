@@ -1091,7 +1091,7 @@ export class TaskStore {
   async deleteProject(filePath: string): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(filePath);
     if (!(file instanceof TFile)) return;
-    await this.app.vault.trash(file, true);
+    await this.app.fileManager.trashFile(file);
     this.handleFileDeleted(filePath);
   }
 

@@ -24,7 +24,7 @@ import {
 } from "../../core/quickAddAutocomplete";
 import { parseQuickAdd } from "../../core/quickAddParser";
 import { Priority, ProjectInfo } from "../../types";
-import { Badge, Button } from "./primitives";
+import { Button } from "./primitives";
 
 interface InlineTaskComposerProps {
   projects: ProjectInfo[];
@@ -158,8 +158,7 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
   const availableSections =
     activeProject?.sections.filter((s) => s.headingLine !== null) ?? [];
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitComposer = async () => {
     const raw = text.trim();
     if (!raw || !parsed.title) return;
 
@@ -213,6 +212,11 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
     }, 0);
   };
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitComposer();
+  };
+
   const applySuggestion = (sug: AutocompleteSuggestion) => {
     if (!trigger) return;
     const nextText =
@@ -259,7 +263,7 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
   const tomorrow = addDays(today, 1);
 
   return (
-    <form className="tf-composer-card" onSubmit={(e) => void handleSubmit(e)}>
+    <form className="tf-composer-card" onSubmit={handleSubmit}>
       <div className="tf-hl-input-wrap">
         <div
           ref={backdropRef}
@@ -331,7 +335,7 @@ export const InlineTaskComposer: React.FC<InlineTaskComposerProps> = ({
             }
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
               e.preventDefault();
-              void handleSubmit(e as unknown as React.FormEvent);
+              void submitComposer();
               return;
             }
             if (e.key === "Escape") {

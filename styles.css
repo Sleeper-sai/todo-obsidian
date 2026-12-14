@@ -5803,6 +5803,28 @@
   background-color: transparent;
 }
 
+.taskflow-quickadd-modal .tf-is-hidden,
+.tf-shell .tf-is-hidden,
+.taskflow-modal .tf-is-hidden {
+  display: none;
+}
+
+.taskflow-settings .tf-settings-swatch.is-swatch-todoist {
+  background: #dc4c3e;
+}
+.taskflow-settings .tf-settings-swatch.is-swatch-obsidian {
+  background: var(--interactive-accent);
+}
+.taskflow-settings .tf-settings-swatch.is-swatch-blue {
+  background: #246fe0;
+}
+.taskflow-settings .tf-settings-swatch.is-swatch-green {
+  background: #058527;
+}
+.taskflow-settings .tf-settings-swatch.is-swatch-purple {
+  background: #692ec2;
+}
+
 .tf-shell .tf-mini-cal-toggle:hover,
 .tf-shell .tf-sidebar-section-toggle:hover {
   background-color: var(--background-modifier-hover);

@@ -82,7 +82,7 @@ export class FilterModal extends Modal {
     });
 
     const statusEl = form.createDiv({ cls: "tf-filter-status" });
-    form.createEl("div", {
+    form.createDiv({
       text: "Supports: today, overdue, no date, 7 days, due before: +14 days, p1-p4, #Project, @label, !@label, !subtask, search: text, created, &, |, !, ( )",
       cls: "tf-filter-syntax-help",
     });
@@ -102,7 +102,7 @@ export class FilterModal extends Modal {
         cls: "tf-color-swatch",
         attr: { "aria-label": col },
       });
-      sw.style.backgroundColor = col;
+      sw.setCssProps({ backgroundColor: col });
       sw.addEventListener("click", () => {
         this.colorVal = col;
         syncSwatches();

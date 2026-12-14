@@ -4,7 +4,6 @@ import {
   addMonths,
   addWeeks,
   getEndOfMonthDate,
-  getTodayStr,
   parseLocalDate,
 } from "./dateUtils";
 

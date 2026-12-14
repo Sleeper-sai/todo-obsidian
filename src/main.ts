@@ -98,8 +98,8 @@ export default class TaskflowPlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "open-taskflow-command-search",
-      name: "Command Palette Search",
+      id: "open-taskflow-quick-search",
+      name: "Quick Search",
       callback: () => this.openCommandSearch(),
     });
 

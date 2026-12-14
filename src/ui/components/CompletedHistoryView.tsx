@@ -7,7 +7,7 @@ import {
   parseLocalDate,
 } from "../../core/dateUtils";
 import { ProjectInfo, TaskItem } from "../../types";
-import { Button, EmptyState, SegmentedControl } from "./primitives";
+import { SegmentedControl } from "./primitives";
 
 interface CompletedHistoryViewProps {
   tasks: TaskItem[];

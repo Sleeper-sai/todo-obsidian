@@ -80,9 +80,8 @@ export class QuickAddModal extends Modal {
       attr: { spellcheck: "false" },
     });
     const acDropdown = inputWrap.createDiv({
-      cls: "tf-ac-dropdown",
+      cls: "tf-ac-dropdown tf-is-hidden",
     });
-    acDropdown.style.display = "none";
 
     const previewEl = contentEl.createDiv({ cls: "taskflow-quickadd-preview" });
 
@@ -117,8 +116,9 @@ export class QuickAddModal extends Modal {
       attr: { "aria-expanded": "false" },
     });
 
-    const detailsGrid = contentEl.createDiv({ cls: "tf-modal-details-grid" });
-    detailsGrid.style.display = "none";
+    const detailsGrid = contentEl.createDiv({
+      cls: "tf-modal-details-grid tf-is-hidden",
+    });
 
     // 1. Due Date + Quick Chips
     const dateField = detailsGrid.createDiv({ cls: "tf-modal-field" });
@@ -239,10 +239,9 @@ export class QuickAddModal extends Modal {
     }
     const customRecurrenceInput = recurrenceField.createEl("input", {
       type: "text",
-      cls: "tf-modal-input tf-modal-custom-repeat",
+      cls: "tf-modal-input tf-modal-custom-repeat tf-is-hidden",
       placeholder: "e.g. every 3rd friday, every! 2 weeks",
     });
-    customRecurrenceInput.style.display = "none";
 
     // 7. Deadline, Duration & Reminder
     const deadlineField = detailsGrid.createDiv({ cls: "tf-modal-field" });
@@ -341,7 +340,7 @@ export class QuickAddModal extends Modal {
     let detailsVisible = false;
     detailsToggleBtn.addEventListener("click", () => {
       detailsVisible = !detailsVisible;
-      detailsGrid.style.display = detailsVisible ? "grid" : "none";
+      detailsGrid.toggleClass("tf-is-hidden", !detailsVisible);
       detailsToggleBtn.setAttribute("aria-expanded", String(detailsVisible));
       detailsToggleBtn.setText(
         detailsVisible ? "▾ Less details" : "▸ More details"
@@ -446,7 +445,7 @@ export class QuickAddModal extends Modal {
       inputEl.value = nextVal;
       inputEl.setSelectionRange(nextCursor, nextCursor);
       activeTrigger = null;
-      acDropdown.style.display = "none";
+      acDropdown.addClass("tf-is-hidden");
       renderPreview();
       inputEl.focus();
     };
@@ -460,13 +459,13 @@ export class QuickAddModal extends Modal {
       });
       acDropdown.empty();
       if (!activeTrigger) {
-        acDropdown.style.display = "none";
+        acDropdown.addClass("tf-is-hidden");
         return;
       }
       if (activeAcIndex >= activeTrigger.suggestions.length) {
         activeAcIndex = 0;
       }
-      acDropdown.style.display = "flex";
+      acDropdown.removeClass("tf-is-hidden");
       activeTrigger.suggestions.forEach((sug, idx) => {
         const itemBtn = acDropdown.createEl("button", {
           type: "button",
@@ -653,7 +652,7 @@ export class QuickAddModal extends Modal {
         prioritySelect.value = "";
         recurrenceSelect.value = "";
         customRecurrenceInput.value = "";
-        customRecurrenceInput.style.display = "none";
+        customRecurrenceInput.addClass("tf-is-hidden");
         if (this.defaultView?.kind !== "label") {
           labelsInput.value = "";
         }
@@ -720,8 +719,10 @@ export class QuickAddModal extends Modal {
     prioritySelect.addEventListener("change", renderPreview);
     labelsInput.addEventListener("input", renderPreview);
     recurrenceSelect.addEventListener("change", () => {
-      customRecurrenceInput.style.display =
-        recurrenceSelect.value === "__custom__" ? "block" : "none";
+      customRecurrenceInput.toggleClass(
+        "tf-is-hidden",
+        recurrenceSelect.value !== "__custom__"
+      );
       renderPreview();
     });
     customRecurrenceInput.addEventListener("input", renderPreview);
@@ -759,7 +760,7 @@ export class QuickAddModal extends Modal {
         if (e.key === "Escape") {
           e.preventDefault();
           activeTrigger = null;
-          acDropdown.style.display = "none";
+          acDropdown.addClass("tf-is-hidden");
           return;
         }
       }

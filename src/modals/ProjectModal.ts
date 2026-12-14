@@ -244,7 +244,7 @@ export class ProjectSettingsModal extends Modal {
         cls: "tf-color-swatch",
         attr: { "aria-label": col },
       });
-      sw.style.backgroundColor = col;
+      sw.setCssProps({ backgroundColor: col });
       sw.addEventListener("click", () => {
         this.colorVal = col;
         syncSwatches();
