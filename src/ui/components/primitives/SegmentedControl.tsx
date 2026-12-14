@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -24,16 +24,20 @@ export function SegmentedControl<T extends string>({
   size = "sm",
   className = "",
 }: SegmentedControlProps<T>) {
+  const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
   const handleKeyDown = (e: React.KeyboardEvent, idx: number) => {
     if (options.length === 0) return;
     if (e.key === "ArrowRight" || e.key === "ArrowDown") {
       e.preventDefault();
       const nextIdx = (idx + 1) % options.length;
       onChange(options[nextIdx].value);
+      btnRefs.current[nextIdx]?.focus();
     } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
       e.preventDefault();
       const prevIdx = (idx - 1 + options.length) % options.length;
       onChange(options[prevIdx].value);
+      btnRefs.current[prevIdx]?.focus();
     }
   };
 
@@ -48,6 +52,9 @@ export function SegmentedControl<T extends string>({
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              btnRefs.current[idx] = el;
+            }}
             type="button"
             role="radio"
             aria-checked={active}
