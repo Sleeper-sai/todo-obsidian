@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Bell,
   Calendar,
-  Check,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -19,6 +18,7 @@ import {
   ListPlus,
   MoreHorizontal,
   Repeat,
+  Sun,
   Target,
   Trash2,
 } from "lucide-react";
@@ -141,12 +141,17 @@ export const TaskRow: React.FC<TaskRowProps> = ({
   const [moveOpen, setMoveOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [dropPos, setDropPos] = useState<"before" | "after" | null>(null);
+  const [completingAnim, setCompletingAnim] = useState(false);
   const confirmTimerRef = useRef<number | null>(null);
+  const completeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (confirmTimerRef.current !== null) {
         window.clearTimeout(confirmTimerRef.current);
+      }
+      if (completeTimerRef.current !== null) {
+        window.clearTimeout(completeTimerRef.current);
       }
     };
   }, []);
@@ -309,6 +314,8 @@ export const TaskRow: React.FC<TaskRowProps> = ({
     <div className="tf-task-row-wrapper" data-task-id={task.id} role="listitem">
       <div
         className={`tf-task-row ${task.completed ? "is-completed" : ""} ${
+          completingAnim ? "is-completing" : ""
+        } ${task.indentLevel > 0 ? "is-subtask" : ""} ${
           selected ? "is-selected" : ""
         } ${isKeyboardFocused ? "is-keyboard-focused" : ""} ${
           isDragging ? "is-dragging" : ""
@@ -316,7 +323,14 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           dropPos === "after" ? "is-drop-after" : ""
         }`}
         aria-selected={selected}
-        style={{ marginLeft: indentPx > 0 ? `${indentPx}px` : undefined }}
+        style={
+          indentPx > 0
+            ? ({
+                marginLeft: `${indentPx}px`,
+                "--tf-indent-px": `${indentPx}px`,
+              } as React.CSSProperties)
+            : undefined
+        }
         draggable={Boolean(onDragStartTask)}
         onDragStart={(e) => {
           if (!onDragStartTask) return;
@@ -394,10 +408,24 @@ export const TaskRow: React.FC<TaskRowProps> = ({
         <Checkbox
           variant="priority"
           priority={task.priority}
-          checked={task.completed}
+          checked={task.completed || completingAnim}
           ariaLabel={task.completed ? "Mark incomplete" : "Complete task"}
           onChange={(e) => {
             e.stopPropagation();
+            if (!task.completed) {
+              const reduceMotion =
+                typeof window !== "undefined" &&
+                window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+              if (!reduceMotion) {
+                setCompletingAnim(true);
+                completeTimerRef.current = window.setTimeout(() => {
+                  completeTimerRef.current = null;
+                  setCompletingAnim(false);
+                  void onToggle(task);
+                }, 160);
+                return;
+              }
+            }
             void onToggle(task);
           }}
         />
@@ -534,102 +562,43 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           onClick={(e) => e.stopPropagation()}
         >
           {!task.completed && (
-            <>
-              <button
-                type="button"
-                className="tf-action-btn"
-                title="Schedule date & repeat"
-                onClick={() => setDatePickerOpen((prev) => !prev)}
-              >
-                <Calendar size={13} />
-              </button>
-              <button
-                type="button"
-                className="tf-action-btn"
-                title="Schedule Today"
-                onClick={() => void onUpdate(task, { dueDate: today })}
-              >
-                Today
-              </button>
-              <button
-                type="button"
-                className="tf-action-btn"
-                title="Schedule Tomorrow"
-                onClick={() =>
-                  void onUpdate(task, { dueDate: addDays(today, 1) })
-                }
-              >
-                Tmrw
-              </button>
-              <button
-                type="button"
-                className="tf-action-btn"
-                title="Cycle priority (P1-P4)"
-                onClick={() => {
-                  const next = ((task.priority % 4) + 1) as Priority;
-                  void onUpdate(task, { priority: next });
-                }}
-              >
-                <Flag size={13} />
-              </button>
-            </>
-          )}
-          {onAddSubtask && !task.completed && (
-            <button
-              type="button"
-              className="tf-action-btn"
-              title="Add subtask"
-              onClick={() => setAddingSubtask((prev) => !prev)}
+            <IconButton
+              size="xs"
+              className="tf-action-desktop-only"
+              ariaLabel="Schedule date & repeat"
+              onClick={() => setDatePickerOpen((prev) => !prev)}
             >
-              <ListPlus size={13} />
-            </button>
+              <Calendar size={14} />
+            </IconButton>
           )}
-          <button
-            type="button"
-            className="tf-action-btn"
-            title="Edit inline"
+          <IconButton
+            size="xs"
+            className="tf-action-desktop-only"
+            ariaLabel="Edit task inline"
             onClick={startEdit}
           >
-            <Edit3 size={13} />
-          </button>
-          <button
-            type="button"
-            className="tf-action-btn"
-            title={`Open ${task.filePath}:${task.lineNumber + 1}`}
-            onClick={() => void onOpenNote(task)}
-          >
-            <FileText size={13} />
-          </button>
-          <button
-            type="button"
-            className={`tf-action-btn is-danger ${
-              confirmingDelete ? "is-confirming" : ""
-            }`}
-            title={confirmingDelete ? "Click again to delete" : "Delete task"}
-            onClick={() => void handleDeleteClick()}
-          >
-            <Trash2 size={13} />
-          </button>
+            <Edit3 size={14} />
+          </IconButton>
 
           <div className="tf-task-more-wrap">
-            <button
-              type="button"
-              className="tf-action-btn"
-              title="More task actions"
+            <IconButton
+              size="xs"
+              ariaLabel="More task actions"
               aria-expanded={menuOpen}
               onClick={() => {
                 setMenuOpen((prev) => !prev);
                 setMoveOpen(false);
               }}
             >
-              <MoreHorizontal size={14} />
-            </button>
+              <MoreHorizontal size={15} />
+            </IconButton>
 
             <Menu
               open={menuOpen}
               onClose={() => {
                 setMenuOpen(false);
                 setMoveOpen(false);
+                setConfirmingDelete(false);
               }}
               ariaLabel="More task actions"
               className="tf-task-menu"
@@ -645,6 +614,75 @@ export const TaskRow: React.FC<TaskRowProps> = ({
                     Open details
                   </MenuItem>
                 )}
+                {!task.completed && (
+                  <>
+                    <MenuItem
+                      icon={<Calendar size={13} />}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setDatePickerOpen(true);
+                      }}
+                    >
+                      Date & repeat…
+                    </MenuItem>
+                    <MenuItem
+                      icon={<Sun size={13} />}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void onUpdate(task, { dueDate: today });
+                      }}
+                    >
+                      Schedule Today
+                    </MenuItem>
+                    <MenuItem
+                      icon={<Sun size={13} />}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void onUpdate(task, { dueDate: addDays(today, 1) });
+                      }}
+                    >
+                      Schedule Tomorrow
+                    </MenuItem>
+                    <div className="tf-menu-priority-row" role="group" aria-label="Set priority">
+                      {([1, 2, 3, 4] as Priority[]).map((p) => (
+                        <button
+                          key={p}
+                          type="button"
+                          className={`tf-menu-prio-btn tf-flag-p${p} ${
+                            task.priority === p ? "is-active" : ""
+                          }`}
+                          aria-label={`Set priority P${p}`}
+                          onClick={() => {
+                            setMenuOpen(false);
+                            void onUpdate(task, { priority: p });
+                          }}
+                        >
+                          <Flag size={11} /> P{p}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {onAddSubtask && !task.completed && (
+                  <MenuItem
+                    icon={<ListPlus size={13} />}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setAddingSubtask(true);
+                    }}
+                  >
+                    Add sub-task
+                  </MenuItem>
+                )}
+                <MenuItem
+                  icon={<Edit3 size={13} />}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    startEdit();
+                  }}
+                >
+                  Edit inline
+                </MenuItem>
                 {onChangeIndent && (
                   <>
                     <MenuItem
@@ -702,6 +740,15 @@ export const TaskRow: React.FC<TaskRowProps> = ({
                     </MenuItem>
                   </>
                 )}
+                <MenuItem
+                  icon={<FileText size={13} />}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void onOpenNote(task);
+                  }}
+                >
+                  Open in note
+                </MenuItem>
                 {onMoveToProject && (
                   <div className="tf-task-menu-move">
                     <button
@@ -746,6 +793,13 @@ export const TaskRow: React.FC<TaskRowProps> = ({
                     )}
                   </div>
                 )}
+                <MenuItem
+                  icon={<Trash2 size={13} />}
+                  danger
+                  onClick={() => void handleDeleteClick()}
+                >
+                  {confirmingDelete ? "Confirm delete?" : "Delete task"}
+                </MenuItem>
             </Menu>
           </div>
         </div>

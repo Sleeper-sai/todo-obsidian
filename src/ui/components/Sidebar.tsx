@@ -36,6 +36,9 @@ import {
   ViewType,
 } from "../../types";
 import { MiniCalendar } from "./MiniCalendar";
+import { IconButton } from "./primitives";
+
+export type SidebarSectionKey = "favorites" | "filters" | "projects" | "labels";
 
 interface SidebarProps {
   snapshot: TaskStoreSnapshot;
@@ -50,10 +53,10 @@ interface SidebarProps {
   selectedDate: string | null;
   weekStartsOnMonday: boolean;
   activeView: ViewType;
-  searchQuery: string;
+  collapsedSections: string[];
   inboxFile?: string;
   isDraggingTask?: boolean;
-  onSearchChange: (q: string) => void;
+  onToggleSection: (sectionKey: SidebarSectionKey) => void;
   onSelectDate: (dateStr: string | null) => void;
   onSelectView: (view: ViewType) => void;
   onOpenQuickAdd: () => void;
@@ -142,10 +145,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   selectedDate,
   weekStartsOnMonday,
   activeView,
-  searchQuery,
+  collapsedSections,
   inboxFile = "Inbox.md",
   isDraggingTask = false,
-  onSearchChange,
+  onToggleSection,
   onSelectDate,
   onSelectView,
   onOpenQuickAdd,
@@ -168,6 +171,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     () => new Set()
   );
   const [showArchived, setShowArchived] = useState(false);
+
+  const isSectionCollapsed = (key: SidebarSectionKey) =>
+    collapsedSections.includes(key);
 
   const activeProjects = useMemo(
     () => snapshot.projects.filter((p) => !p.archived),
@@ -295,17 +301,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="tf-nav-count">{proj.totalOpenCount}</span>
           )}
         </button>
-        <button
-          type="button"
+        <IconButton
+          size="xs"
           className="tf-nav-row-action"
-          title={`Project actions (${proj.name})`}
+          ariaLabel={`Project actions for ${proj.name}`}
           onClick={(e) => {
             e.stopPropagation();
             onEditProject(proj);
           }}
         >
           <MoreHorizontal size={13} />
-        </button>
+        </IconButton>
       </div>
     );
   };
@@ -324,6 +330,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <button
                   type="button"
                   className="tf-tree-folder-toggle"
+                  aria-expanded={!isCollapsed}
+                  aria-label={`${isCollapsed ? "Expand" : "Collapse"} folder ${folder.name}`}
                   onClick={() => toggleFolder(folder.fullPath)}
                 >
                   {isCollapsed ? (
@@ -334,17 +342,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <Folder size={13} className="tf-nav-icon is-project" />
                   <span className="tf-nav-label">{folder.name}</span>
                 </button>
-                <button
-                  type="button"
+                <IconButton
+                  size="xs"
                   className="tf-nav-row-action"
-                  title={`New sub-project in ${folder.name}`}
+                  ariaLabel={`New sub-project in ${folder.name}`}
                   onClick={() => {
                     setCreatingInFolder(folder.fullPath);
                     setCreatingProject(true);
                   }}
                 >
                   <Plus size={12} />
-                </button>
+                </IconButton>
               </div>
               {!isCollapsed && renderFolderTree(folder, depth + 1)}
             </div>
@@ -355,52 +363,61 @@ export const Sidebar: React.FC<SidebarProps> = ({
     );
   };
 
-  return (
-    <aside className="tf-sidebar">
-      <div className="tf-sidebar-top">
+  const renderSectionHeader = (
+    key: SidebarSectionKey,
+    title: string,
+    rightControl?: React.ReactNode
+  ) => {
+    const collapsed = isSectionCollapsed(key);
+    return (
+      <div className="tf-sidebar-section-header">
         <button
-          className="tf-quick-add-btn"
-          onClick={onOpenQuickAdd}
           type="button"
+          className="tf-sidebar-section-toggle"
+          aria-expanded={!collapsed}
+          onClick={() => onToggleSection(key)}
         >
-          <span className="tf-quick-add-plus">
-            <Plus size={15} />
-          </span>
-          <span>Add task</span>
+          {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+          <span>{title}</span>
         </button>
+        {rightControl}
+      </div>
+    );
+  };
 
-        <div className="tf-search-box">
-          <Search size={14} className="tf-search-icon" />
-          <input
-            type="text"
-            className="tf-search-input"
-            placeholder="Filter tasks..."
-            aria-label="Search tasks"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-          />
+  return (
+    <aside className="tf-sidebar" aria-label="TodoFlow navigation">
+      <div className="tf-sidebar-top">
+        <div className="tf-sidebar-quick-bar">
           <button
+            className="tf-quick-add-btn"
+            onClick={onOpenQuickAdd}
             type="button"
-            className="tf-icon-btn-sm"
-            title="Command Palette Search (Ctrl/Cmd+K)"
-            aria-label="Open command search"
+          >
+            <span className="tf-quick-add-plus">
+              <Plus size={14} />
+            </span>
+            <span>Add task</span>
+          </button>
+
+          <IconButton
+            size="sm"
+            ariaLabel="Command Palette Search (Ctrl/Cmd+K)"
             onClick={onOpenCommandSearch}
           >
-            <kbd className="tf-kbd-mini">⌘K</kbd>
-          </button>
-          <button
-            type="button"
-            className="tf-icon-btn-sm"
-            title="Keyboard shortcuts (?)"
-            aria-label="Keyboard shortcuts"
+            <Search size={15} />
+          </IconButton>
+          <IconButton
+            size="sm"
+            ariaLabel="Keyboard shortcuts (?)"
             onClick={onOpenShortcuts}
           >
-            <Keyboard size={13} />
-          </button>
+            <Keyboard size={14} />
+          </IconButton>
         </div>
       </div>
 
-      <nav className="tf-nav-group">
+      <nav className="tf-nav-group" aria-label="Primary views">
         <button
           type="button"
           className={`tf-nav-item ${
@@ -523,115 +540,121 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Favorites */}
       {(favoriteProjects.length > 0 || favoriteFilters.length > 0) && (
         <div className="tf-sidebar-section">
-          <div className="tf-sidebar-section-header">
-            <span>Favorites</span>
-          </div>
-          <div className="tf-nav-group">
-            {favoriteProjects.map((proj) => renderProjectRow(proj, 0))}
-            {favoriteFilters.map((f) => {
-              const isActive =
-                activeView.kind === "custom-filter" &&
-                activeView.filterId === f.id;
-              return (
-                <button
-                  key={`fav-${f.id}`}
-                  type="button"
-                  className={`tf-nav-item ${isActive ? "is-active" : ""}`}
-                  onClick={() =>
-                    onSelectView({ kind: "custom-filter", filterId: f.id })
-                  }
-                >
-                  <Filter
-                    size={14}
-                    className="tf-nav-icon"
-                    style={{ color: f.color }}
-                  />
-                  <span className="tf-nav-label">{f.name}</span>
-                  <span className="tf-nav-count">
-                    {filterMatchCounts.get(f.id) ?? 0}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {renderSectionHeader("favorites", "Favorites")}
+          {!isSectionCollapsed("favorites") && (
+            <div className="tf-nav-group">
+              {favoriteProjects.map((proj) => renderProjectRow(proj, 0))}
+              {favoriteFilters.map((f) => {
+                const isActive =
+                  activeView.kind === "custom-filter" &&
+                  activeView.filterId === f.id;
+                return (
+                  <button
+                    key={`fav-${f.id}`}
+                    type="button"
+                    className={`tf-nav-item ${isActive ? "is-active" : ""}`}
+                    onClick={() =>
+                      onSelectView({ kind: "custom-filter", filterId: f.id })
+                    }
+                  >
+                    <Filter
+                      size={14}
+                      className="tf-nav-icon"
+                      style={{ color: f.color }}
+                    />
+                    <span className="tf-nav-label">{f.name}</span>
+                    <span className="tf-nav-count">
+                      {filterMatchCounts.get(f.id) ?? 0}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
       {/* Saved Custom Filters */}
       <div className="tf-sidebar-section">
-        <div className="tf-sidebar-section-header">
-          <span>Filters</span>
-          <button
-            type="button"
-            className="tf-icon-btn-sm"
-            title="New custom filter"
+        {renderSectionHeader(
+          "filters",
+          "Filters",
+          <IconButton
+            size="xs"
+            ariaLabel="Create custom filter"
             onClick={onCreateFilter}
           >
             <Plus size={14} />
-          </button>
-        </div>
-        <div className="tf-nav-group">
-          {savedFilters.map((f) => {
-            const isActive =
-              activeView.kind === "custom-filter" &&
-              activeView.filterId === f.id;
-            return (
-              <div key={f.id} className="tf-nav-item-wrap">
-                <button
-                  type="button"
-                  className={`tf-nav-item ${isActive ? "is-active" : ""}`}
-                  onClick={() =>
-                    onSelectView({ kind: "custom-filter", filterId: f.id })
-                  }
-                >
-                  <Filter
-                    size={14}
-                    className="tf-nav-icon"
-                    style={{ color: f.color }}
-                  />
-                  <span className="tf-nav-label">{f.name}</span>
-                  <span className="tf-nav-count">
-                    {filterMatchCounts.get(f.id) ?? 0}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`tf-nav-row-action ${f.favorite ? "is-fav" : ""}`}
-                  title={f.favorite ? "Remove favorite" : "Favorite filter"}
-                  onClick={() => void onToggleFilterFavorite(f.id)}
-                >
-                  <Star size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="tf-nav-row-action"
-                  title="Edit filter"
-                  onClick={() => onEditFilter(f)}
-                >
-                  <Edit3 size={12} />
-                </button>
-              </div>
-            );
-          })}
-        </div>
+          </IconButton>
+        )}
+        {!isSectionCollapsed("filters") && (
+          <div className="tf-nav-group">
+            {savedFilters.map((f) => {
+              const isActive =
+                activeView.kind === "custom-filter" &&
+                activeView.filterId === f.id;
+              return (
+                <div key={f.id} className="tf-nav-item-wrap">
+                  <button
+                    type="button"
+                    className={`tf-nav-item ${isActive ? "is-active" : ""}`}
+                    onClick={() =>
+                      onSelectView({ kind: "custom-filter", filterId: f.id })
+                    }
+                  >
+                    <Filter
+                      size={14}
+                      className="tf-nav-icon"
+                      style={{ color: f.color }}
+                    />
+                    <span className="tf-nav-label">{f.name}</span>
+                    <span className="tf-nav-count">
+                      {filterMatchCounts.get(f.id) ?? 0}
+                    </span>
+                  </button>
+                  <IconButton
+                    size="xs"
+                    className={`tf-nav-row-action ${f.favorite ? "is-fav" : ""}`}
+                    ariaLabel={
+                      f.favorite
+                        ? `Remove ${f.name} from favorites`
+                        : `Add ${f.name} to favorites`
+                    }
+                    onClick={() => void onToggleFilterFavorite(f.id)}
+                  >
+                    <Star size={12} />
+                  </IconButton>
+                  <IconButton
+                    size="xs"
+                    className="tf-nav-row-action"
+                    ariaLabel={`Edit filter ${f.name}`}
+                    onClick={() => onEditFilter(f)}
+                  >
+                    <Edit3 size={12} />
+                  </IconButton>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Projects Tree */}
       <div className="tf-sidebar-section">
-        <div className="tf-sidebar-section-header">
-          <span>My Projects</span>
-          <button
-            type="button"
-            className="tf-icon-btn-sm"
-            title="Create new project note"
+        {renderSectionHeader(
+          "projects",
+          "My Projects",
+          <IconButton
+            size="xs"
+            ariaLabel="Create new project note"
             onClick={() => {
               setCreatingInFolder(null);
               setCreatingProject((v) => !v);
             }}
           >
             <Plus size={14} />
-          </button>
-        </div>
+          </IconButton>
+        )}
 
         {creatingProject && (
           <form
@@ -669,75 +692,85 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <LayoutGrid size={12} /> Board
               </button>
-              <button type="submit" className="tf-new-project-save" title="Create">
+              <button
+                type="submit"
+                className="tf-new-project-save"
+                aria-label="Create project"
+              >
                 <Check size={13} />
               </button>
             </div>
           </form>
         )}
 
-        <div className="tf-nav-group">
-          {activeProjects.length === 0 ? (
-            <div className="tf-sidebar-empty">No projects yet</div>
-          ) : (
-            renderFolderTree(projectTree, 0)
-          )}
-        </div>
+        {!isSectionCollapsed("projects") && (
+          <>
+            <div className="tf-nav-group">
+              {activeProjects.length === 0 ? (
+                <div className="tf-sidebar-empty">No projects yet</div>
+              ) : (
+                renderFolderTree(projectTree, 0)
+              )}
+            </div>
 
-        {archivedProjects.length > 0 && (
-          <div className="tf-archived-projects">
-            <button
-              type="button"
-              className="tf-archived-toggle"
-              onClick={() => setShowArchived((v) => !v)}
-            >
-              <Archive size={12} />
-              <span>Archived ({archivedProjects.length})</span>
-            </button>
-            {showArchived &&
-              archivedProjects.map((proj) => renderProjectRow(proj, 0))}
-          </div>
+            {archivedProjects.length > 0 && (
+              <div className="tf-archived-projects">
+                <button
+                  type="button"
+                  className="tf-archived-toggle"
+                  onClick={() => setShowArchived((v) => !v)}
+                >
+                  <Archive size={12} />
+                  <span>Archived ({archivedProjects.length})</span>
+                </button>
+                {showArchived &&
+                  archivedProjects.map((proj) => renderProjectRow(proj, 0))}
+              </div>
+            )}
+          </>
         )}
       </div>
 
       {snapshot.labels.length > 0 && (
         <div className="tf-sidebar-section">
-          <div className="tf-sidebar-section-header">
-            <span>Labels</span>
-            <button
-              type="button"
-              className="tf-icon-btn-sm"
-              title="Manage labels (rename, recolor, delete)"
+          {renderSectionHeader(
+            "labels",
+            "Labels",
+            <IconButton
+              size="xs"
+              ariaLabel="Manage labels (rename, recolor, delete)"
               onClick={() => onSelectView({ kind: "labels-manager" })}
             >
               <Settings size={13} />
-            </button>
-          </div>
-          <div className="tf-nav-group">
-            {snapshot.labels.map((lbl) => {
-              const isActive =
-                activeView.kind === "label" && activeView.label === lbl.name;
-              const lColor = labelColors[lbl.name.toLowerCase()];
-              return (
-                <button
-                  key={lbl.name}
-                  type="button"
-                  className={`tf-nav-item ${isActive ? "is-active" : ""}`}
-                  onClick={() =>
-                    onSelectView({ kind: "label", label: lbl.name })
-                  }
-                >
-                  <Hash
-                    size={15}
-                    className="tf-nav-icon is-label"
-                    style={lColor ? { color: lColor } : undefined}
-                  />
-                  <span className="tf-nav-label">{lbl.name}</span>
-                  <span className="tf-nav-count">{lbl.openCount}</span>
-                </button>
-              );
-            })}
-          </div>
+            </IconButton>
+          )}
+          {!isSectionCollapsed("labels") && (
+            <div className="tf-nav-group">
+              {snapshot.labels.map((lbl) => {
+                const isActive =
+                  activeView.kind === "label" && activeView.label === lbl.name;
+                const lColor = labelColors[lbl.name.toLowerCase()];
+                return (
+                  <button
+                    key={lbl.name}
+                    type="button"
+                    className={`tf-nav-item ${isActive ? "is-active" : ""}`}
+                    onClick={() =>
+                      onSelectView({ kind: "label", label: lbl.name })
+                    }
+                  >
+                    <Hash
+                      size={15}
+                      className="tf-nav-icon is-label"
+                      style={lColor ? { color: lColor } : undefined}
+                    />
+                    <span className="tf-nav-label">{lbl.name}</span>
+                    <span className="tf-nav-count">{lbl.openCount}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

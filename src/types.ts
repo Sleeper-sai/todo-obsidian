@@ -14,15 +14,19 @@ export interface SavedFilter {
   favorite: boolean;
 }
 
+export type ViewDensity = "comfortable" | "compact";
+
 export interface ViewPreferences {
   layout?: ViewLayout;
   calendarMode?: CalendarLayoutMode;
+  density?: ViewDensity;
   sortBy?: SortField;
   sortDirection?: SortDirection;
   groupBy?: GroupField;
   filterPriority?: Priority | "all";
   filterLabel?: string | null;
   showCompleted?: boolean;
+  collapsedSidebarSections?: string[];
 }
 
 export type ViewType =

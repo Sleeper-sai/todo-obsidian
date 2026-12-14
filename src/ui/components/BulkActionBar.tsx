@@ -1,7 +1,15 @@
 import React, { useState } from "react";
+import {
+  Calendar,
+  Check,
+  Flag,
+  FolderInput,
+  Tag,
+  Trash2,
+} from "lucide-react";
 import { addDays, getTodayStr } from "../../core/dateUtils";
 import { Priority, ProjectInfo } from "../../types";
-import { Badge, Button } from "./primitives";
+import { Badge, Button, Menu, MenuItem, Popover } from "./primitives";
 
 interface BulkActionBarProps {
   selectedCount: number;
@@ -72,29 +80,38 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
         <Button
           variant="secondary"
           size="xs"
+          icon={<Check size={13} />}
           onClick={() => {
             closeMenus();
             void onBulkComplete();
           }}
         >
-          ✓ Complete
+          Complete
         </Button>
 
         {/* Reschedule menu */}
         <div className="tf-bulk-dropdown-wrap">
-          <button
-            type="button"
-            className="tf-btn-secondary tf-btn-xs"
+          <Button
+            variant="secondary"
+            size="xs"
+            icon={<Calendar size={13} />}
+            aria-expanded={dateMenuOpen}
             onClick={() => {
               const next = !dateMenuOpen;
               closeMenus();
               setDateMenuOpen(next);
             }}
           >
-            📅 Reschedule
-          </button>
+            Reschedule
+          </Button>
           {dateMenuOpen && (
-            <div className="tf-bulk-popover">
+            <Popover
+              open
+              onClose={closeMenus}
+              ariaLabel="Bulk reschedule tasks"
+              align="right"
+              className="tf-bulk-popover tf-popover-up"
+            >
               <button
                 type="button"
                 className="tf-bulk-popover-item"
@@ -141,10 +158,11 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
                   value={customDate}
                   onChange={(e) => setCustomDate(e.target.value)}
                   className="tf-input-sm"
+                  aria-label="Custom reschedule date"
                 />
-                <button
-                  type="button"
-                  className="tf-btn-primary tf-btn-xs"
+                <Button
+                  variant="primary"
+                  size="xs"
                   disabled={!customDate}
                   onClick={() => {
                     if (!customDate) return;
@@ -153,137 +171,160 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
                   }}
                 >
                   Apply
-                </button>
+                </Button>
               </div>
-            </div>
+            </Popover>
           )}
         </div>
 
         {/* Priority menu */}
         <div className="tf-bulk-dropdown-wrap">
-          <button
-            type="button"
-            className="tf-btn-secondary tf-btn-xs"
+          <Button
+            variant="secondary"
+            size="xs"
+            icon={<Flag size={13} />}
+            aria-expanded={prioMenuOpen}
             onClick={() => {
               const next = !prioMenuOpen;
               closeMenus();
               setPrioMenuOpen(next);
             }}
           >
-            ⚑ Priority
-          </button>
+            Priority
+          </Button>
           {prioMenuOpen && (
-            <div className="tf-bulk-popover">
+            <Menu
+              open
+              onClose={closeMenus}
+              ariaLabel="Bulk set priority"
+              align="right"
+              className="tf-bulk-popover tf-popover-up"
+            >
               {([1, 2, 3, 4] as Priority[]).map((p) => (
-                <button
+                <MenuItem
                   key={p}
-                  type="button"
-                  className={`tf-bulk-popover-item tf-p${p}`}
+                  className={`tf-p${p}`}
+                  icon={<Flag size={12} />}
                   onClick={() => {
                     closeMenus();
                     void onBulkPriority(p);
                   }}
                 >
                   Priority {p}
-                </button>
+                </MenuItem>
               ))}
-            </div>
+            </Menu>
           )}
         </div>
 
         {/* Add Label */}
         <div className="tf-bulk-dropdown-wrap">
-          <button
-            type="button"
-            className="tf-btn-secondary tf-btn-xs"
+          <Button
+            variant="secondary"
+            size="xs"
+            icon={<Tag size={13} />}
+            aria-expanded={labelPromptOpen}
             onClick={() => {
               const next = !labelPromptOpen;
               closeMenus();
               setLabelPromptOpen(next);
             }}
           >
-            # Label
-          </button>
+            Label
+          </Button>
           {labelPromptOpen && (
-            <form
-              className="tf-bulk-popover tf-bulk-popover-custom"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const clean = labelInput.trim().replace(/^#/, "");
-                if (!clean) return;
-                closeMenus();
-                setLabelInput("");
-                void onBulkAddLabel(clean);
-              }}
+            <Popover
+              open
+              onClose={closeMenus}
+              ariaLabel="Bulk add label"
+              align="right"
+              className="tf-bulk-popover tf-popover-up"
             >
-              <input
-                type="text"
-                placeholder="Label name"
-                value={labelInput}
-                onChange={(e) => setLabelInput(e.target.value)}
-                className="tf-input-sm"
-                autoFocus
-              />
-              <button type="submit" className="tf-btn-primary tf-btn-xs">
-                Add
-              </button>
-            </form>
+              <form
+                className="tf-bulk-popover-custom"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = labelInput.trim().replace(/^#/, "");
+                  if (!clean) return;
+                  closeMenus();
+                  setLabelInput("");
+                  void onBulkAddLabel(clean);
+                }}
+              >
+                <input
+                  type="text"
+                  placeholder="Label name"
+                  value={labelInput}
+                  onChange={(e) => setLabelInput(e.target.value)}
+                  className="tf-input-sm"
+                  aria-label="Bulk label name"
+                />
+                <Button type="submit" variant="primary" size="xs">
+                  Add
+                </Button>
+              </form>
+            </Popover>
           )}
         </div>
 
         {/* Move to Project */}
         <div className="tf-bulk-dropdown-wrap">
-          <button
-            type="button"
-            className="tf-btn-secondary tf-btn-xs"
+          <Button
+            variant="secondary"
+            size="xs"
+            icon={<FolderInput size={13} />}
+            aria-expanded={moveMenuOpen}
             onClick={() => {
               const next = !moveMenuOpen;
               closeMenus();
               setMoveMenuOpen(next);
             }}
           >
-            ↗ Move
-          </button>
+            Move
+          </Button>
           {moveMenuOpen && (
-            <div className="tf-bulk-popover">
-              <button
-                type="button"
-                className="tf-bulk-popover-item"
+            <Menu
+              open
+              onClose={closeMenus}
+              ariaLabel="Bulk move to project"
+              align="right"
+              className="tf-bulk-popover tf-popover-up"
+            >
+              <MenuItem
                 onClick={() => {
                   closeMenus();
                   void onBulkMoveToProject(inboxFile);
                 }}
               >
                 Inbox
-              </button>
+              </MenuItem>
               {projects
                 .filter((p) => p.filePath !== inboxFile)
                 .map((p) => (
-                  <button
+                  <MenuItem
                     key={p.filePath}
-                    type="button"
-                    className="tf-bulk-popover-item"
                     onClick={() => {
                       closeMenus();
                       void onBulkMoveToProject(p.filePath);
                     }}
                   >
                     {p.name}
-                  </button>
+                  </MenuItem>
                 ))}
-            </div>
+            </Menu>
           )}
         </div>
 
         <Button
           variant="danger"
           size="xs"
+          icon={<Trash2 size={13} />}
           onClick={() => {
             closeMenus();
             void onBulkDelete();
           }}
         >
-          🗑 Delete
+          Delete
         </Button>
       </div>
     </div>

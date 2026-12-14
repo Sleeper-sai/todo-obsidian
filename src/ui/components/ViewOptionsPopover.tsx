@@ -6,6 +6,7 @@ import {
   Priority,
   SortDirection,
   SortField,
+  ViewDensity,
   ViewLayout,
   ViewPreferences,
 } from "../../types";
@@ -33,6 +34,7 @@ export const ViewOptionsPopover: React.FC<ViewOptionsPopoverProps> = ({
 }) => {
   const layout: ViewLayout = prefs.layout ?? "list";
   const calMode: CalendarLayoutMode = prefs.calendarMode ?? "month";
+  const density: ViewDensity = prefs.density ?? "comfortable";
   const sortBy: SortField = prefs.sortBy ?? "default";
   const sortDirection: SortDirection = prefs.sortDirection ?? "asc";
   const groupBy: GroupField = prefs.groupBy ?? "none";
@@ -79,6 +81,20 @@ export const ViewOptionsPopover: React.FC<ViewOptionsPopoverProps> = ({
             onChange={(next) => onUpdatePrefs({ calendarMode: next })}
           />
         )}
+      </div>
+
+      <div className="tf-view-popover-section">
+        <div className="tf-view-popover-label">Density</div>
+        <SegmentedControl
+          ariaLabel="Row density"
+          size="xs"
+          value={density}
+          options={[
+            { value: "comfortable", label: "Comfortable" },
+            { value: "compact", label: "Compact" },
+          ]}
+          onChange={(next) => onUpdatePrefs({ density: next })}
+        />
       </div>
 
       <div className="tf-view-popover-section">
@@ -190,6 +206,7 @@ export const ViewOptionsPopover: React.FC<ViewOptionsPopoverProps> = ({
           onClick={() =>
             onUpdatePrefs({
               layout: "list",
+              density: "comfortable",
               sortBy: "default",
               sortDirection: "asc",
               groupBy: "none",

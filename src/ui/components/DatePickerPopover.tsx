@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Calendar,
   CalendarX,
@@ -55,6 +55,17 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   const [draftRecurrence, setDraftRecurrence] = useState(recurrence ?? "");
   const [customRepeat, setCustomRepeat] = useState("");
   const [recError, setRecError] = useState<string | null>(null);
+  const [focusedDay, setFocusedDay] = useState<string>(dueDate ?? today);
+  const dayButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const focusTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+    };
+  }, []);
 
   const tomorrow = addDays(today, 1);
   const thisWeekend = getThisWeekendDate(today);
@@ -153,6 +164,39 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     onClose();
   };
 
+  const handleDayKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    dateStr: string
+  ) => {
+    let delta = 0;
+    if (e.key === "ArrowLeft") delta = -1;
+    else if (e.key === "ArrowRight") delta = 1;
+    else if (e.key === "ArrowUp") delta = -7;
+    else if (e.key === "ArrowDown") delta = 7;
+    else return;
+
+    e.preventDefault();
+    const targetStr = addDays(dateStr, delta);
+    setFocusedDay(targetStr);
+    const targetParsed = parseLocalDate(targetStr);
+    if (targetParsed) {
+      if (
+        targetParsed.getFullYear() !== cursorYear ||
+        targetParsed.getMonth() !== cursorMonth
+      ) {
+        setCursorYear(targetParsed.getFullYear());
+        setCursorMonth(targetParsed.getMonth());
+      }
+    }
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null;
+      dayButtonRefs.current.get(targetStr)?.focus();
+    }, 0);
+  };
+
   return (
     <Popover
       open
@@ -215,7 +259,11 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         >
           <Calendar size={14} className="tf-qp-next" />
           <span className="tf-qp-label">Next week</span>
-          <span className="tf-qp-hint">{nextWeek.slice(5)}</span>
+          <span className="tf-qp-hint">
+            {parseLocalDate(nextWeek)?.toLocaleDateString(undefined, {
+              weekday: "short",
+            })}
+          </span>
         </button>
 
         <button
@@ -263,11 +311,24 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
             ) : (
               <button
                 key={cell.dateStr}
+                ref={(el) => {
+                  if (el) dayButtonRefs.current.set(cell.dateStr!, el);
+                  else dayButtonRefs.current.delete(cell.dateStr!);
+                }}
                 type="button"
+                tabIndex={
+                  cell.dateStr === (draftDate ?? focusedDay) ? 0 : -1
+                }
+                aria-label={cell.dateStr}
+                aria-selected={cell.dateStr === draftDate}
                 className={`tf-date-cal-day ${
                   cell.dateStr === today ? "is-today" : ""
                 } ${cell.dateStr === draftDate ? "is-selected" : ""}`}
-                onClick={() => void handleDayClick(cell.dateStr!)}
+                onClick={() => {
+                  setFocusedDay(cell.dateStr!);
+                  void handleDayClick(cell.dateStr!);
+                }}
+                onKeyDown={(e) => handleDayKeyDown(e, cell.dateStr!)}
               >
                 {cell.day}
               </button>
