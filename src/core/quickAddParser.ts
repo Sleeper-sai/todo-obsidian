@@ -331,7 +331,7 @@ export function parseQuickAdd(
 
   // 5. @labels and #project / #label tokens
   {
-    const atRegex = /(?:^|\s)(@([a-zA-Z0-9_\-/]+))(?=\s|$)/g;
+    const atRegex = /(?:^|\s)(@([a-zA-Z0-9_/-]+))(?=\s|$)/g;
     let m: RegExpExecArray | null;
     while ((m = atRegex.exec(working)) !== null) {
       addLabel(m[2]);
@@ -340,7 +340,7 @@ export function parseQuickAdd(
     }
 
     // Match multi-word or single-word `#KnownProject` first if exact project matches
-    const hashRegex = /(?:^|\s)(#([a-zA-Z0-9_\-/]+))(?=\s|$)/g;
+    const hashRegex = /(?:^|\s)(#([a-zA-Z0-9_/-]+))(?=\s|$)/g;
     while ((m = hashRegex.exec(working)) !== null) {
       const [first, second] = m[2].split("/");
       const matchesProject =

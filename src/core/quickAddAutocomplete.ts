@@ -72,7 +72,7 @@ export function getAutocompleteTrigger(
   const beforeCursor = text.slice(0, safeCursor);
 
   // Match #query, @query, or /query (or //query) at start or after whitespace
-  const match = /(?:^|\s)([#@]|\/\/?)([a-zA-Z0-9_\-/]*)$/.exec(beforeCursor);
+  const match = /(?:^|\s)([#@]|\/\/?)([a-zA-Z0-9_/-]*)$/.exec(beforeCursor);
   if (!match) return null;
 
   const prefix = match[1];

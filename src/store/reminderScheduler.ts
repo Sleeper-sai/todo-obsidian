@@ -17,6 +17,7 @@ export class ReminderScheduler {
   private readonly firedKeys = new Set<string>();
   private readonly snoozedUntilMs: Record<string, number> = {};
   private intervalId: number | null = null;
+  private initialTimerId: number | null = null;
   private unsubscribe: (() => void) | null = null;
 
   constructor(app: App, store: TaskStore) {
@@ -33,10 +34,17 @@ export class ReminderScheduler {
       this.checkNow();
     }, 30_000);
     this.intervalId = registerInterval ? registerInterval(id) : id;
-    window.setTimeout(() => this.checkNow(), 2_000);
+    this.initialTimerId = window.setTimeout(() => {
+      this.initialTimerId = null;
+      this.checkNow();
+    }, 2_000);
   }
 
   dispose(): void {
+    if (this.initialTimerId !== null) {
+      window.clearTimeout(this.initialTimerId);
+      this.initialTimerId = null;
+    }
     if (this.intervalId !== null) {
       window.clearInterval(this.intervalId);
       this.intervalId = null;

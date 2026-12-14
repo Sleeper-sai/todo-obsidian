@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Bell,
   Calendar,
@@ -140,6 +140,15 @@ export const TaskRow: React.FC<TaskRowProps> = ({
   const [moveOpen, setMoveOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [dropPos, setDropPos] = useState<"before" | "after" | null>(null);
+  const confirmTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current !== null) {
+        window.clearTimeout(confirmTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!externalAction) return;
@@ -196,7 +205,13 @@ export const TaskRow: React.FC<TaskRowProps> = ({
   const handleDeleteClick = async () => {
     if (confirmBeforeDelete && !confirmingDelete) {
       setConfirmingDelete(true);
-      window.setTimeout(() => setConfirmingDelete(false), 3000);
+      if (confirmTimerRef.current !== null) {
+        window.clearTimeout(confirmTimerRef.current);
+      }
+      confirmTimerRef.current = window.setTimeout(() => {
+        confirmTimerRef.current = null;
+        setConfirmingDelete(false);
+      }, 3000);
       return;
     }
     setMenuOpen(false);

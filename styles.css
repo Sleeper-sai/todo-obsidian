@@ -282,8 +282,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -3688,4 +3690,107 @@
 
 .tf-virt-spacer {
   pointer-events: none;
+}
+
+/* Mobile & Touch Compliance: reveal row actions and enforce >= 32px tap targets */
+@media (hover: none), (pointer: coarse) {
+  .tf-task-actions,
+  .tf-board-card-tools,
+  .tf-nav-row-action,
+  .tf-drag-handle,
+  .tf-section-drag-handle,
+  .tf-select-box,
+  .tf-cal-cell-add {
+    opacity: 0.9;
+  }
+
+  .tf-checkbox {
+    position: relative;
+  }
+
+  .tf-checkbox::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+
+  .tf-action-btn,
+  .tf-icon-btn,
+  .tf-icon-btn-sm,
+  .tf-toolbar-btn,
+  .tf-switch-btn,
+  .tf-collapse-btn,
+  .tf-nav-row-action,
+  .tf-reschedule-btn,
+  .tf-btn-xs,
+  .tf-mini-cal-day,
+  .tf-date-cal-day,
+  .tf-cal-cell-add {
+    min-width: 32px;
+    min-height: 32px;
+  }
+
+  .tf-nav-item {
+    min-height: 36px;
+  }
+}
+
+.is-mobile .tf-task-actions,
+.is-mobile .tf-board-card-tools,
+.is-mobile .tf-nav-row-action,
+.is-mobile .tf-drag-handle,
+.is-mobile .tf-section-drag-handle,
+.is-mobile .tf-select-box,
+.is-mobile .tf-cal-cell-add {
+  opacity: 0.9;
+}
+
+.is-mobile .tf-checkbox {
+  position: relative;
+}
+
+.is-mobile .tf-checkbox::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
+.is-mobile .tf-action-btn,
+.is-mobile .tf-icon-btn,
+.is-mobile .tf-icon-btn-sm,
+.is-mobile .tf-toolbar-btn,
+.is-mobile .tf-switch-btn,
+.is-mobile .tf-collapse-btn,
+.is-mobile .tf-nav-row-action,
+.is-mobile .tf-reschedule-btn,
+.is-mobile .tf-btn-xs,
+.is-mobile .tf-mini-cal-day,
+.is-mobile .tf-date-cal-day,
+.is-mobile .tf-cal-cell-add {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.is-mobile .tf-nav-item {
+  min-height: 36px;
+}
+
+@media (max-width: 680px) {
+  .tf-shell {
+    position: relative;
+  }
+
+  .tf-sidebar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    width: min(280px, 85vw);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  }
+
+  .tf-content {
+    padding: 12px 14px 32px;
+  }
 }
