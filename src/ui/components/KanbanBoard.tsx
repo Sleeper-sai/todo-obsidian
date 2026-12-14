@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import {
   Calendar,
-  Check,
+  ChevronDown,
+  ChevronRight,
   Clock,
   FileText,
   GripVertical,
@@ -18,7 +19,15 @@ import {
 } from "../../core/dateUtils";
 import { Priority, ProjectInfo, TaskItem } from "../../types";
 import { InlineTaskComposer } from "./InlineTaskComposer";
-import { Button, Checkbox, IconButton } from "./primitives";
+import { Badge, Button, Checkbox, IconButton } from "./primitives";
+
+const COLUMN_ACCENTS = [
+  "var(--tf-accent)",
+  "var(--tf-p3)",
+  "var(--tf-today)",
+  "var(--tf-p2)",
+  "var(--tf-upcoming)",
+];
 
 interface KanbanBoardProps {
   project: ProjectInfo;
@@ -68,7 +77,19 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   const [addingSection, setAddingSection] = useState(false);
   const [newSectionName, setNewSectionName] = useState("");
+  const [collapsedCols, setCollapsedCols] = useState<Set<string>>(
+    () => new Set()
+  );
   const today = getTodayStr();
+
+  const toggleColCollapse = (colKey: string) => {
+    setCollapsedCols((prev) => {
+      const next = new Set(prev);
+      if (next.has(colKey)) next.delete(colKey);
+      else next.add(colKey);
+      return next;
+    });
+  };
 
   // Only show "No Section" column if it actually contains visible tasks or there are no other sections
   const visibleSections = project.sections.filter((sec) => {
@@ -101,9 +122,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
   return (
     <div className="tf-board">
-      {visibleSections.map((sec) => {
+      {visibleSections.map((sec, secIdx) => {
         const colKey = sec.headingLine !== null ? sec.name : "__NO_SECTION__";
         const targetSectionName = sec.headingLine !== null ? sec.name : null;
+        const isCollapsed = collapsedCols.has(colKey);
+        const colAccent = COLUMN_ACCENTS[secIdx % COLUMN_ACCENTS.length];
         const colTasks = sec.tasks.filter(
           (t) =>
             (showCompleted || !t.completed) &&
@@ -128,7 +151,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         return (
           <div
             key={colKey}
-            className={`tf-board-col ${isDropTarget ? "is-drag-over" : ""}`}
+            className={`tf-board-col ${isDropTarget ? "is-drag-over" : ""} ${
+              isCollapsed ? "is-collapsed" : ""
+            }`}
+            style={{ "--tf-col-accent": colAccent } as React.CSSProperties}
             onDragOver={(e) => {
               e.preventDefault();
               if (dragOverColumn !== colKey) setDragOverColumn(colKey);
@@ -142,12 +168,34 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             }}
           >
             <div className="tf-board-col-header">
-              <span className="tf-board-col-title">{sec.name}</span>
-              <span className="tf-board-col-count">{colTasks.length}</span>
+              <div className="tf-board-col-header-left">
+                <IconButton
+                  size="xs"
+                  ariaLabel={isCollapsed ? `Expand ${sec.name}` : `Collapse ${sec.name}`}
+                  onClick={() => toggleColCollapse(colKey)}
+                >
+                  {isCollapsed ? (
+                    <ChevronRight size={14} />
+                  ) : (
+                    <ChevronDown size={14} />
+                  )}
+                </IconButton>
+                <span className="tf-board-col-title">{sec.name}</span>
+              </div>
+              <Badge tone="neutral" className="tf-board-col-count">
+                {colTasks.length}
+              </Badge>
             </div>
 
-            <div className="tf-board-cards">
-              {colTasks.map((task) => {
+            {!isCollapsed && (
+              <>
+                <div className="tf-board-cards">
+                  {isDropTarget && draggingTask && (
+                    <div className="tf-board-drop-placeholder" aria-hidden="true">
+                      Drop to move here
+                    </div>
+                  )}
+                  {colTasks.map((task) => {
                 const dateStatus = task.completed
                   ? "none"
                   : getDateBadgeStatus(task.dueDate, today);
@@ -275,6 +323,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 onAdd={onAddTask}
               />
             </div>
+              </>
+            )}
           </div>
         );
       })}

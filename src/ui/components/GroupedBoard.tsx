@@ -1,8 +1,17 @@
 import React, { useState } from "react";
-import { Calendar, Check, FileText, Trash2 } from "lucide-react";
+import { Calendar, ChevronDown, ChevronRight, FileText, Trash2 } from "lucide-react";
 import { formatHumanDate, getDateBadgeStatus, getTodayStr } from "../../core/dateUtils";
 import { TaskGroup } from "../../core/sortAndGroup";
 import { Priority, TaskItem } from "../../types";
+import { Badge, Checkbox, IconButton } from "./primitives";
+
+const GROUP_ACCENTS = [
+  "var(--tf-accent)",
+  "var(--tf-p3)",
+  "var(--tf-today)",
+  "var(--tf-p2)",
+  "var(--tf-upcoming)",
+];
 
 interface GroupedBoardProps {
   groups: TaskGroup[];
@@ -30,7 +39,19 @@ export const GroupedBoard: React.FC<GroupedBoardProps> = ({
 }) => {
   const [draggingTask, setDraggingTask] = useState<TaskItem | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [collapsedCols, setCollapsedCols] = useState<Set<string>>(
+    () => new Set()
+  );
   const today = getTodayStr();
+
+  const toggleColCollapse = (key: string) => {
+    setCollapsedCols((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   const handleDropOnGroup = async (groupKey: string) => {
     setDragOverKey(null);
@@ -57,15 +78,22 @@ export const GroupedBoard: React.FC<GroupedBoardProps> = ({
 
   return (
     <div className="tf-board">
-      {groups.map((grp) => {
+      {groups.map((grp, grpIdx) => {
         const isDrop =
           dragOverKey === grp.key &&
           (groupBy === "priority" || groupBy === "date");
+        const isCollapsed = collapsedCols.has(grp.key);
+        const accent = grp.isOverdue
+          ? "var(--tf-overdue)"
+          : GROUP_ACCENTS[grpIdx % GROUP_ACCENTS.length];
 
         return (
           <div
             key={grp.key}
-            className={`tf-board-col ${isDrop ? "is-drag-over" : ""}`}
+            className={`tf-board-col ${isDrop ? "is-drag-over" : ""} ${
+              isCollapsed ? "is-collapsed" : ""
+            }`}
+            style={{ "--tf-col-accent": accent } as React.CSSProperties}
             onDragOver={(e) => {
               if (groupBy !== "priority" && groupBy !== "date") return;
               if (grp.key === "overdue") return;
@@ -81,75 +109,89 @@ export const GroupedBoard: React.FC<GroupedBoardProps> = ({
             }}
           >
             <div className="tf-board-col-header">
-              <span
-                className={`tf-board-col-title ${
-                  grp.isOverdue ? "is-overdue" : ""
-                }`}
-              >
-                {grp.label}
-              </span>
-              <span className="tf-board-col-count">{grp.tasks.length}</span>
+              <div className="tf-board-col-header-left">
+                <IconButton
+                  size="xs"
+                  ariaLabel={isCollapsed ? `Expand ${grp.label}` : `Collapse ${grp.label}`}
+                  onClick={() => toggleColCollapse(grp.key)}
+                >
+                  {isCollapsed ? (
+                    <ChevronRight size={14} />
+                  ) : (
+                    <ChevronDown size={14} />
+                  )}
+                </IconButton>
+                <span
+                  className={`tf-board-col-title ${
+                    grp.isOverdue ? "is-overdue" : ""
+                  }`}
+                >
+                  {grp.label}
+                </span>
+              </div>
+              <Badge tone={grp.isOverdue ? "overdue" : "neutral"} className="tf-board-col-count">
+                {grp.tasks.length}
+              </Badge>
             </div>
 
-            <div className="tf-board-cards">
-              {grp.tasks.map((task) => {
-                const dateStatus = task.completed
-                  ? "none"
-                  : getDateBadgeStatus(task.dueDate, today);
-                return (
-                  <div
-                    key={`${grp.key}-${task.id}`}
-                    className={`tf-board-card ${
-                      task.completed ? "is-completed" : ""
-                    }`}
-                    draggable={groupBy === "priority" || groupBy === "date"}
-                    onDragStart={() => setDraggingTask(task)}
-                    onDragEnd={() => {
-                      setDraggingTask(null);
-                      setDragOverKey(null);
-                    }}
-                  >
-                    <div className="tf-board-card-top">
-                      <button
-                        type="button"
-                        className={`tf-checkbox is-p${task.priority} ${
-                          task.completed ? "is-checked" : ""
-                        }`}
-                        onClick={() => void onToggle(task)}
-                      >
-                        <Check
-                          size={12}
-                          strokeWidth={3}
-                          className="tf-checkbox-tick"
+            {!isCollapsed && (
+              <div className="tf-board-cards">
+                {isDrop && draggingTask && (
+                  <div className="tf-board-drop-placeholder" aria-hidden="true">
+                    Drop to move here
+                  </div>
+                )}
+                {grp.tasks.map((task) => {
+                  const dateStatus = task.completed
+                    ? "none"
+                    : getDateBadgeStatus(task.dueDate, today);
+                  return (
+                    <div
+                      key={`${grp.key}-${task.id}`}
+                      className={`tf-board-card ${
+                        task.completed ? "is-completed" : ""
+                      } ${draggingTask?.id === task.id ? "is-dragging" : ""}`}
+                      draggable={groupBy === "priority" || groupBy === "date"}
+                      onDragStart={() => setDraggingTask(task)}
+                      onDragEnd={() => {
+                        setDraggingTask(null);
+                        setDragOverKey(null);
+                      }}
+                    >
+                      <div className="tf-board-card-top">
+                        <Checkbox
+                          variant="priority"
+                          priority={task.priority}
+                          checked={task.completed}
+                          ariaLabel={task.completed ? "Mark incomplete" : "Complete task"}
+                          onChange={() => void onToggle(task)}
                         />
-                      </button>
 
-                      <div
-                        className="tf-board-card-title"
-                        onClick={() => onOpenDetail(task)}
-                      >
-                        {task.title}
-                      </div>
+                        <div
+                          className="tf-board-card-title"
+                          onClick={() => onOpenDetail(task)}
+                        >
+                          {task.title}
+                        </div>
 
-                      <div className="tf-board-card-tools">
-                        <button
-                          type="button"
-                          className="tf-action-btn"
-                          title="Open in note"
-                          onClick={() => void onOpenNote(task)}
-                        >
-                          <FileText size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className="tf-action-btn is-danger"
-                          title="Delete task"
-                          onClick={() => void onDelete(task)}
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        <div className="tf-board-card-tools">
+                          <IconButton
+                            size="xs"
+                            ariaLabel="Open in note"
+                            onClick={() => void onOpenNote(task)}
+                          >
+                            <FileText size={12} />
+                          </IconButton>
+                          <IconButton
+                            size="xs"
+                            danger
+                            ariaLabel="Delete task"
+                            onClick={() => void onDelete(task)}
+                          >
+                            <Trash2 size={12} />
+                          </IconButton>
+                        </div>
                       </div>
-                    </div>
 
                     <div className="tf-board-card-meta">
                       {task.dueDate && (
@@ -167,7 +209,8 @@ export const GroupedBoard: React.FC<GroupedBoardProps> = ({
                   </div>
                 );
               })}
-            </div>
+              </div>
+            )}
           </div>
         );
       })}

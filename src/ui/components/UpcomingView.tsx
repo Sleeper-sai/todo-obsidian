@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   addDays,
   formatHumanDate,
@@ -18,6 +18,7 @@ import { CalendarEventStrip } from "./CalendarEventStrip";
 import { DatePickerPopover } from "./DatePickerPopover";
 import { InlineTaskComposer } from "./InlineTaskComposer";
 import { TaskRow } from "./TaskRow";
+import { Badge, Button, EmptyState, IconButton } from "./primitives";
 
 interface UpcomingViewProps {
   tasks: TaskItem[];
@@ -88,6 +89,15 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const daySectionRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const scrollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
 
   const openTasks = useMemo(
     () => tasks.filter((t) => !t.completed && t.dueDate !== null),
@@ -166,7 +176,11 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
     if (dayStr < agendaDays[0] || dayStr > lastAgendaDay) {
       setStripAnchor(dayStr);
     }
-    window.setTimeout(() => {
+    if (scrollTimerRef.current !== null) {
+      window.clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = window.setTimeout(() => {
+      scrollTimerRef.current = null;
       const el = daySectionRefs.current.get(dayStr);
       el?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 10);
@@ -218,32 +232,30 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
           </div>
 
           <div className="tf-upcoming-week-nav">
-            <button
-              type="button"
-              className="tf-btn-secondary tf-btn-xs"
+            <Button
+              variant="secondary"
+              size="xs"
               onClick={() => {
                 setStripAnchor(today);
                 setFocusedDay(today);
               }}
             >
               Today
-            </button>
-            <button
-              type="button"
-              className="tf-btn-ghost tf-btn-xs"
-              aria-label="Previous week"
+            </Button>
+            <IconButton
+              size="xs"
+              ariaLabel="Previous week"
               onClick={() => setStripAnchor(addDays(stripAnchor, -7))}
             >
               <ChevronLeft size={15} />
-            </button>
-            <button
-              type="button"
-              className="tf-btn-ghost tf-btn-xs"
-              aria-label="Next week"
+            </IconButton>
+            <IconButton
+              size="xs"
+              ariaLabel="Next week"
               onClick={() => setStripAnchor(addDays(stripAnchor, 7))}
             >
               <ChevronRight size={15} />
-            </button>
+            </IconButton>
           </div>
         </div>
 
@@ -283,7 +295,16 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
                 <span className="tf-strip-num">
                   {d?.getDate() ?? dayStr.slice(8)}
                 </span>
-                {count > 0 && <span className="tf-strip-count">{count}</span>}
+                <span className="tf-strip-dots" aria-hidden="true">
+                  {Array.from({ length: Math.min(3, count) }).map((_, i) => (
+                    <span key={i} className="tf-strip-dot" />
+                  ))}
+                </span>
+                {count > 0 && (
+                  <Badge tone={isToday ? "accent" : "neutral"} className="tf-strip-count">
+                    {count}
+                  </Badge>
+                )}
               </button>
             );
           })}
@@ -457,6 +478,15 @@ export const UpcomingView: React.FC<UpcomingViewProps> = ({
           </div>
         </section>
       )}
+      {openTasks.length === 0 &&
+        calendarEvents.length === 0 &&
+        calendarTodos.length === 0 && (
+          <EmptyState
+            icon={<CalendarDays size={30} />}
+            title="Nothing scheduled ahead"
+            description="Drag tasks onto any day above or add a due date below to plan your upcoming days."
+          />
+        )}
     </div>
   );
 };

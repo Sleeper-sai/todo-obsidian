@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
-  Check,
+  Calendar,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -11,11 +11,18 @@ import {
   getTodayStr,
   parseLocalDate,
 } from "../../core/dateUtils";
-import { CalendarLayoutMode, Priority, ProjectInfo, TaskItem } from "../../types";
-import { Button, Checkbox, IconButton, SegmentedControl } from "./primitives";
+import {
+  CalendarEvent,
+  CalendarLayoutMode,
+  Priority,
+  ProjectInfo,
+  TaskItem,
+} from "../../types";
+import { Button, Checkbox, IconButton, Popover, SegmentedControl } from "./primitives";
 
 interface TaskCalendarLayoutProps {
   tasks: TaskItem[];
+  calendarEvents?: CalendarEvent[];
   mode: CalendarLayoutMode;
   weekStartsOnMonday: boolean;
   projects: ProjectInfo[];
@@ -23,6 +30,7 @@ interface TaskCalendarLayoutProps {
   onChangeMode: (mode: CalendarLayoutMode) => void;
   onToggle: (task: TaskItem) => Promise<void>;
   onOpenDetail: (task: TaskItem) => void;
+  onSelectDay?: (dateStr: string) => void;
   onRescheduleTask: (task: TaskItem, dateStr: string) => Promise<void>;
   onAddTask: (params: {
     title: string;
@@ -36,14 +44,18 @@ interface TaskCalendarLayoutProps {
   }) => Promise<void>;
 }
 
+const MAX_MONTH_PILLS = 3;
+
 export const TaskCalendarLayout: React.FC<TaskCalendarLayoutProps> = ({
   tasks,
+  calendarEvents = [],
   mode,
   weekStartsOnMonday,
   defaultFilePath = null,
   onChangeMode,
   onToggle,
   onOpenDetail,
+  onSelectDay,
   onRescheduleTask,
   onAddTask,
 }) => {
@@ -52,6 +64,7 @@ export const TaskCalendarLayout: React.FC<TaskCalendarLayoutProps> = ({
   const [draggingTask, setDraggingTask] = useState<TaskItem | null>(null);
   const [dragOverDay, setDragOverDay] = useState<string | null>(null);
   const [addingForDay, setAddingForDay] = useState<string | null>(null);
+  const [overflowDay, setOverflowDay] = useState<string | null>(null);
   const [newTaskTitle, setNewTaskTitle] = useState("");
 
   const cursorParsed = parseLocalDate(cursorDate) ?? new Date();
@@ -68,6 +81,22 @@ export const TaskCalendarLayout: React.FC<TaskCalendarLayoutProps> = ({
     }
     return map;
   }, [tasks]);
+
+  const eventsByDate = useMemo(() => {
+    const map = new Map<string, CalendarEvent[]>();
+    for (const ev of calendarEvents) {
+      let cur = ev.startDate;
+      let guard = 0;
+      while (cur <= ev.endDate && guard < 14) {
+        const list = map.get(cur) ?? [];
+        list.push(ev);
+        map.set(cur, list);
+        cur = addDays(cur, 1);
+        guard++;
+      }
+    }
+    return map;
+  }, [calendarEvents]);
 
   const unscheduled = useMemo(
     () => tasks.filter((t) => !t.dueDate),
@@ -206,9 +235,19 @@ export const TaskCalendarLayout: React.FC<TaskCalendarLayoutProps> = ({
 
         {days.map(({ dateStr, inMonth }) => {
           const dayTasks = tasksByDate.get(dateStr) ?? [];
+          const dayEvents = eventsByDate.get(dateStr) ?? [];
           const d = parseLocalDate(dateStr);
           const isToday = dateStr === today;
           const isDrop = dragOverDay === dateStr;
+          const totalItems = dayEvents.length + dayTasks.length;
+          const cap = mode === "month" ? MAX_MONTH_PILLS : Number.MAX_SAFE_INTEGER;
+          const visibleEvents = dayEvents.slice(0, cap);
+          const remainingSlots = Math.max(0, cap - visibleEvents.length);
+          const visibleTasks = dayTasks.slice(0, remainingSlots);
+          const hiddenCount = Math.max(
+            0,
+            totalItems - visibleEvents.length - visibleTasks.length
+          );
 
           return (
             <div
@@ -236,20 +275,31 @@ export const TaskCalendarLayout: React.FC<TaskCalendarLayoutProps> = ({
               }}
             >
               <div className="tf-cal-cell-header">
-                <span className="tf-cal-cell-num">
-                  {d?.getDate() ?? dateStr.slice(8)}
-                </span>
-                <button
-                  type="button"
+                {onSelectDay ? (
+                  <button
+                    type="button"
+                    className={`tf-cal-cell-num is-clickable ${isToday ? "is-today" : ""}`}
+                    title={`Filter to ${dateStr}`}
+                    onClick={() => onSelectDay(dateStr)}
+                  >
+                    {d?.getDate() ?? dateStr.slice(8)}
+                  </button>
+                ) : (
+                  <span className={`tf-cal-cell-num ${isToday ? "is-today" : ""}`}>
+                    {d?.getDate() ?? dateStr.slice(8)}
+                  </span>
+                )}
+                <IconButton
+                  size="xs"
+                  ariaLabel={`Add task on ${dateStr}`}
                   className="tf-cal-cell-add"
-                  title={`Add task on ${dateStr}`}
                   onClick={() => {
                     setAddingForDay(dateStr);
                     setNewTaskTitle("");
                   }}
                 >
                   <Plus size={12} />
-                </button>
+                </IconButton>
               </div>
 
               {addingForDay === dateStr && (
@@ -272,7 +322,21 @@ export const TaskCalendarLayout: React.FC<TaskCalendarLayoutProps> = ({
               )}
 
               <div className="tf-cal-cell-tasks">
-                {dayTasks.map((task) => (
+                {visibleEvents.map((ev) => (
+                  <div
+                    key={`ev-${ev.id}-${dateStr}`}
+                    className={`tf-cal-pill is-event is-${ev.provider}`}
+                    title={ev.calendarName ? `${ev.calendarName}: ${ev.title}` : ev.title}
+                  >
+                    <Calendar size={10} className="tf-cal-pill-ev-icon" />
+                    <span className="tf-cal-pill-title">
+                      {ev.startTime ? `${ev.startTime} ` : ""}
+                      {ev.title}
+                    </span>
+                  </div>
+                ))}
+
+                {visibleTasks.map((task) => (
                   <div
                     key={task.id}
                     className={`tf-cal-pill is-p${task.priority} ${
@@ -305,6 +369,77 @@ export const TaskCalendarLayout: React.FC<TaskCalendarLayoutProps> = ({
                     </button>
                   </div>
                 ))}
+
+                {hiddenCount > 0 && (
+                  <div className="tf-cal-more-wrap">
+                    <button
+                      type="button"
+                      className="tf-cal-more-btn"
+                      onClick={() =>
+                        setOverflowDay((prev) =>
+                          prev === dateStr ? null : dateStr
+                        )
+                      }
+                    >
+                      +{hiddenCount} more
+                    </button>
+                    {overflowDay === dateStr && (
+                      <Popover
+                        open
+                        onClose={() => setOverflowDay(null)}
+                        ariaLabel={`All items on ${dateStr}`}
+                        align="left"
+                        className="tf-cal-more-popover"
+                      >
+                        <div className="tf-cal-more-popover-header">
+                          <span>{dateStr}</span>
+                          <span className="tf-section-count">{totalItems}</span>
+                        </div>
+                        <div className="tf-cal-more-popover-list">
+                          {dayEvents.map((ev) => (
+                            <div
+                              key={`pop-ev-${ev.id}`}
+                              className={`tf-cal-pill is-event is-${ev.provider}`}
+                            >
+                              <Calendar size={10} />
+                              <span className="tf-cal-pill-title">
+                                {ev.startTime ? `${ev.startTime} ` : ""}
+                                {ev.title}
+                              </span>
+                            </div>
+                          ))}
+                          {dayTasks.map((task) => (
+                            <div
+                              key={`pop-t-${task.id}`}
+                              className={`tf-cal-pill is-p${task.priority} ${
+                                task.completed ? "is-completed" : ""
+                              }`}
+                            >
+                              <Checkbox
+                                variant="priority"
+                                priority={task.priority}
+                                checked={task.completed}
+                                ariaLabel={task.completed ? "Mark incomplete" : "Complete task"}
+                                onChange={() => void onToggle(task)}
+                              />
+                              <button
+                                type="button"
+                                className="tf-cal-pill-title"
+                                onClick={() => {
+                                  setOverflowDay(null);
+                                  onOpenDetail(task);
+                                }}
+                              >
+                                {task.dueTime ? `${task.dueTime} ` : ""}
+                                {task.title}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </Popover>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           );

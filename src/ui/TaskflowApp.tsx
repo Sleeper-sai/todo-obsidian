@@ -67,6 +67,7 @@ import {
   IconButton,
   Menu,
   MenuItem,
+  SegmentedControl,
   SkeletonTaskList,
 } from "./components/primitives";
 
@@ -142,6 +143,14 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
   const [dragOverSection, setDragOverSection] = useState<string | null>(null);
   const [overdueRescheduleOpen, setOverdueRescheduleOpen] = useState(false);
   const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
+  const [calendarSubView, setCalendarSubView] = useState<"grid" | "agenda">(
+    "grid"
+  );
+  const [filtersPageSearch, setFiltersPageSearch] = useState("");
+  const [inlineFilterOpen, setInlineFilterOpen] = useState(false);
+  const [inlineFilterName, setInlineFilterName] = useState("");
+  const [inlineFilterQuery, setInlineFilterQuery] = useState("");
+  const [inlineFilterColor, setInlineFilterColor] = useState("#dc4c3e");
   const [composerOpenSignal, setComposerOpenSignal] = useState(0);
   const [externalRowAction, setExternalRowAction] = useState<{
     taskId: string;
@@ -787,6 +796,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       return (
         <TaskCalendarLayout
           tasks={filteredAll}
+          calendarEvents={calSnapshot.events}
           mode={calendarMode}
           weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
           projects={snapshot.projects}
@@ -794,6 +804,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
           onChangeMode={(m) => updateCurrentViewPrefs({ calendarMode: m })}
           onToggle={handleToggle}
           onOpenDetail={handleOpenDetail}
+          onSelectDay={(d) => setSelectedDate(d)}
           onRescheduleTask={async (task, dateStr) => {
             await handleUpdate(task, { dueDate: dateStr });
           }}
@@ -945,10 +956,13 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
               </h3>
             </div>
             {dateTasks.length === 0 ? (
-              <div className="tf-empty-state">
-                <CheckCircle2 size={32} className="tf-empty-icon" />
-                <p>No tasks scheduled for {formatHumanDate(selectedDate, today)}.</p>
-              </div>
+              <EmptyState
+                icon={<CheckCircle2 size={28} />}
+                title={`All clear for ${formatHumanDate(selectedDate, today)}`}
+                description={`No tasks scheduled on ${selectedDate}. Add one below or clear the date filter.`}
+                actionLabel="Clear date filter"
+                onAction={() => setSelectedDate(null)}
+              />
             ) : (
               <div className="tf-task-list">
                 {dateTasks
@@ -1080,10 +1094,13 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
               </div>
             )}
             {dueToday.length === 0 && overdue.length === 0 ? (
-              <div className="tf-empty-state">
-                <CheckCircle2 size={32} className="tf-empty-icon" />
-                <p>Enjoy your day! Nothing due today.</p>
-              </div>
+              <EmptyState
+                icon={<CheckCircle2 size={28} />}
+                title="Enjoy your day!"
+                description="Nothing due today. Capture a new task below or press Q for Quick Add."
+                actionLabel="Quick Add"
+                onAction={() => plugin.openQuickAdd(activeView)}
+              />
             ) : (
               <div className="tf-task-list">
                 {dueToday
@@ -1145,18 +1162,6 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     }
 
     if (activeView.kind === "calendar") {
-      if (calSnapshot.activeSourceCount === 0) {
-        return (
-          <div className="tf-empty-state">
-            <Calendar size={32} className="tf-empty-icon" />
-            <p>
-              No calendar sources configured yet. Add a Google or Outlook .ics
-              link or local .ics folder in Settings → TodoFlow.
-            </p>
-          </div>
-        );
-      }
-
       const eventsByDate = new Map<string, CalendarEvent[]>();
       for (const ev of calSnapshot.events) {
         const list = eventsByDate.get(ev.startDate) ?? [];
@@ -1167,51 +1172,100 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
       const calTodos = calSnapshot.todos.filter(
         (t) => showCompleted || !t.completed
       );
+      const calendarTasks = snapshot.tasks.filter(filterTask);
 
       return (
         <div className="tf-calendar-view">
-          {calTodos.length > 0 && (
-            <section className="tf-section-group">
-              <div className="tf-section-header">
-                <h3 className="tf-section-title">
-                  Calendar Tasks (VTODO){" "}
-                  <span className="tf-section-count">{calTodos.length}</span>
-                </h3>
-              </div>
-              <CalendarEventStrip
-                events={[]}
-                todos={calTodos}
-                importedUids={importedUids}
-                onImportEventAsTask={handleImportEventAsTask}
-                onImportTodoAsTask={handleImportTodoAsTask}
-              />
-            </section>
-          )}
+          <div className="tf-calendar-view-toolbar">
+            <SegmentedControl<"grid" | "agenda">
+              ariaLabel="Calendar layout mode"
+              size="xs"
+              value={calendarSubView}
+              options={[
+                { value: "grid", label: "Calendar grid" },
+                { value: "agenda", label: "Event agenda" },
+              ]}
+              onChange={(next) => setCalendarSubView(next)}
+            />
+            {calSnapshot.activeSourceCount === 0 && (
+              <span className="tf-muted-note">
+                Showing vault tasks. Add an .ics source in Settings → TodoFlow to overlay external events.
+              </span>
+            )}
+          </div>
 
-          {dates.length === 0 ? (
-            <div className="tf-empty-state">
-              <Calendar size={32} className="tf-empty-icon" />
-              <p>No calendar events in the current window.</p>
-            </div>
+          {calendarSubView === "grid" ? (
+            <TaskCalendarLayout
+              tasks={calendarTasks}
+              calendarEvents={calSnapshot.events}
+              mode={calendarMode}
+              weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
+              projects={snapshot.projects}
+              defaultFilePath={plugin.settings.inboxPath}
+              onChangeMode={(m) => updateCurrentViewPrefs({ calendarMode: m })}
+              onToggle={handleToggle}
+              onOpenDetail={handleOpenDetail}
+              onSelectDay={(d) => setSelectedDate(d)}
+              onRescheduleTask={async (task, dateStr) => {
+                await handleUpdate(task, { dueDate: dateStr });
+              }}
+              onAddTask={handleAddTask}
+            />
+          ) : calSnapshot.activeSourceCount === 0 ? (
+            <EmptyState
+              icon={<Calendar size={28} />}
+              title="No calendar sources configured"
+              description="Add a Google or Outlook .ics link or local .ics folder in Settings → TodoFlow to view events in Agenda mode."
+              actionLabel="Switch to task calendar"
+              onAction={() => setCalendarSubView("grid")}
+            />
           ) : (
-            dates.map((dateStr) => {
-              const evs = eventsByDate.get(dateStr) ?? [];
-              return (
-                <section key={dateStr} className="tf-section-group">
+            <>
+              {calTodos.length > 0 && (
+                <section className="tf-section-group">
                   <div className="tf-section-header">
                     <h3 className="tf-section-title">
-                      {formatHumanDate(dateStr, today)} ({dateStr})
-                      <span className="tf-section-count">{evs.length}</span>
+                      Calendar Tasks (VTODO){" "}
+                      <span className="tf-section-count">{calTodos.length}</span>
                     </h3>
                   </div>
                   <CalendarEventStrip
-                    events={evs}
+                    events={[]}
+                    todos={calTodos}
                     importedUids={importedUids}
                     onImportEventAsTask={handleImportEventAsTask}
+                    onImportTodoAsTask={handleImportTodoAsTask}
                   />
                 </section>
-              );
-            })
+              )}
+
+              {dates.length === 0 ? (
+                <EmptyState
+                  icon={<Calendar size={28} />}
+                  title="No calendar events"
+                  description="No events found in your active calendars for the current sync window."
+                />
+              ) : (
+                dates.map((dateStr) => {
+                  const evs = eventsByDate.get(dateStr) ?? [];
+                  return (
+                    <section key={dateStr} className="tf-section-group">
+                      <div className="tf-section-header">
+                        <h3 className="tf-section-title">
+                          {formatHumanDate(dateStr, today)} ({dateStr})
+                          <span className="tf-section-count">{evs.length}</span>
+                        </h3>
+                      </div>
+                      <CalendarEventStrip
+                        events={evs}
+                        importedUids={importedUids}
+                        onImportEventAsTask={handleImportEventAsTask}
+                      />
+                    </section>
+                  );
+                })
+              )}
+            </>
           )}
         </div>
       );
@@ -1228,89 +1282,280 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         (t) => !t.completed && t.priority === 3
       ).length;
 
+      const qFilter = filtersPageSearch.trim().toLowerCase();
+      const filteredSaved = savedFilters.filter(
+        (f) =>
+          !qFilter ||
+          f.name.toLowerCase().includes(qFilter) ||
+          f.query.toLowerCase().includes(qFilter)
+      );
+      const filteredLabels = snapshot.labels.filter(
+        (lbl) => !qFilter || lbl.name.toLowerCase().includes(qFilter)
+      );
+      const priorityItems = (
+        [
+          { p: 1 as Priority, label: "Priority 1 (Urgent)", count: p1Count },
+          { p: 2 as Priority, label: "Priority 2 (High)", count: p2Count },
+          { p: 3 as Priority, label: "Priority 3 (Medium)", count: p3Count },
+        ] as const
+      ).filter((item) => !qFilter || item.label.toLowerCase().includes(qFilter));
+
+      const inlineCheck = inlineFilterQuery.trim()
+        ? validateFilterQuery(inlineFilterQuery.trim())
+        : null;
+      const filterColorPresets = [
+        "#dc4c3e",
+        "#eb8909",
+        "#246fe0",
+        "#058527",
+        "#692ec2",
+        "#14aaf5",
+        "#808080",
+      ];
+
       return (
         <div className="tf-filters-page">
+          <div className="tf-filters-topbar">
+            <div className="tf-filters-search-box">
+              <Search size={14} className="tf-header-search-icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="tf-header-search-input"
+                placeholder="Search filters and labels..."
+                aria-label="Search filters and labels"
+                value={filtersPageSearch}
+                onChange={(e) => setFiltersPageSearch(e.target.value)}
+              />
+              {filtersPageSearch.trim() && (
+                <IconButton
+                  size="xs"
+                  ariaLabel="Clear filter search"
+                  onClick={() => setFiltersPageSearch("")}
+                >
+                  <X size={12} />
+                </IconButton>
+              )}
+            </div>
+            <Button
+              variant={inlineFilterOpen ? "secondary" : "primary"}
+              size="sm"
+              icon={<Plus size={14} />}
+              onClick={() => setInlineFilterOpen((v) => !v)}
+            >
+              {inlineFilterOpen ? "Close" : "Create filter"}
+            </Button>
+          </div>
+
+          {inlineFilterOpen && (
+            <form
+              className="tf-inline-filter-card"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = inlineFilterName.trim();
+                const query = inlineFilterQuery.trim();
+                if (!name || !inlineCheck?.valid) return;
+                const nextFilter = {
+                  id: `filter-${Date.now()}`,
+                  name,
+                  query,
+                  color: inlineFilterColor,
+                  favorite: false,
+                };
+                void plugin.store.saveCustomFilter(nextFilter).then(() => {
+                  setInlineFilterName("");
+                  setInlineFilterQuery("");
+                  setInlineFilterOpen(false);
+                  setActiveView({
+                    kind: "custom-filter",
+                    filterId: nextFilter.id,
+                  });
+                });
+              }}
+            >
+              <div className="tf-inline-filter-fields">
+                <input
+                  type="text"
+                  className="tf-detail-input"
+                  placeholder="Filter name (e.g. Urgent Work)"
+                  value={inlineFilterName}
+                  onChange={(e) => setInlineFilterName(e.target.value)}
+                  required
+                />
+                <input
+                  type="text"
+                  className="tf-detail-input"
+                  placeholder="Query (e.g. (today | overdue) & p1)"
+                  value={inlineFilterQuery}
+                  onChange={(e) => setInlineFilterQuery(e.target.value)}
+                  required
+                />
+              </div>
+              {inlineCheck && (
+                <div
+                  className={`tf-filter-status ${
+                    inlineCheck.valid ? "is-valid" : "is-error"
+                  }`}
+                >
+                  {inlineCheck.valid
+                    ? "Valid filter expression"
+                    : inlineCheck.error ?? "Invalid filter syntax"}
+                </div>
+              )}
+              <div className="tf-inline-filter-footer">
+                <div className="tf-color-swatches">
+                  {filterColorPresets.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className={`tf-color-swatch ${
+                        inlineFilterColor === c ? "is-selected" : ""
+                      }`}
+                      style={{ backgroundColor: c }}
+                      aria-label={`Color ${c}`}
+                      onClick={() => setInlineFilterColor(c)}
+                    />
+                  ))}
+                </div>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={!inlineFilterName.trim() || !inlineCheck?.valid}
+                >
+                  Save filter
+                </Button>
+              </div>
+            </form>
+          )}
+
           <section className="tf-section-group">
             <div className="tf-section-header">
-              <h3 className="tf-section-title">Custom Filters</h3>
-              <button
-                type="button"
-                className="tf-btn-secondary tf-btn-xs"
-                onClick={() =>
-                  new FilterModal(plugin.app, plugin.store, null, (created) => {
-                    setActiveView({ kind: "custom-filter", filterId: created.id });
-                  }).open()
-                }
-              >
-                + New Filter
-              </button>
+              <h3 className="tf-section-title">
+                Custom Filters{" "}
+                <span className="tf-section-count">{filteredSaved.length}</span>
+              </h3>
             </div>
-            <div className="tf-filter-cards">
-              {savedFilters.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className="tf-filter-card"
-                  onClick={() =>
-                    setActiveView({ kind: "custom-filter", filterId: f.id })
-                  }
-                >
-                  <Filter size={15} style={{ color: f.color }} />
-                  <span>{f.name}</span>
-                  <code className="tf-filter-query-pill">{f.query}</code>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className="tf-section-group">
-            <h3 className="tf-section-title">Priority Filters</h3>
-            <div className="tf-filter-cards">
-              {(
-                [
-                  { p: 1 as Priority, label: "Priority 1 (Urgent)", count: p1Count },
-                  { p: 2 as Priority, label: "Priority 2 (High)", count: p2Count },
-                  { p: 3 as Priority, label: "Priority 3 (Medium)", count: p3Count },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.p}
-                  type="button"
-                  className="tf-filter-card"
-                  onClick={() => {
-                    setActiveView({ kind: "priority", priority: item.p });
-                  }}
-                >
-                  <Flag size={16} className={`tf-flag-p${item.p}`} />
-                  <span>{item.label}</span>
-                  <span className="tf-nav-count">{item.count}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className="tf-section-group">
-            <h3 className="tf-section-title">Labels</h3>
-            {snapshot.labels.length === 0 ? (
+            {filteredSaved.length === 0 ? (
               <p className="tf-muted-note">
-                Add #tags to any task in your vault to organize by label.
+                {qFilter
+                  ? `No filters match "${filtersPageSearch}".`
+                  : "Create saved queries like (today | overdue) & p1."}
               </p>
             ) : (
               <div className="tf-filter-cards">
-                {snapshot.labels.map((lbl) => (
+                {filteredSaved.map((f) => {
+                  const check = validateFilterQuery(f.query);
+                  const matchCount =
+                    check.valid && check.ast
+                      ? snapshot.tasks.filter(
+                          (t) =>
+                            !t.completed &&
+                            evaluateFilterNode(check.ast!, t, {
+                              todayStr: today,
+                              projectsByPath,
+                              inboxPath: plugin.settings.inboxPath,
+                            })
+                        ).length
+                      : 0;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className="tf-filter-card"
+                      style={{ "--tf-card-accent": f.color } as React.CSSProperties}
+                      onClick={() =>
+                        setActiveView({ kind: "custom-filter", filterId: f.id })
+                      }
+                    >
+                      <Filter size={15} style={{ color: f.color }} />
+                      <span className="tf-filter-card-name">{f.name}</span>
+                      <code className="tf-filter-query-pill">{f.query}</code>
+                      <Badge tone="neutral">{matchCount}</Badge>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {priorityItems.length > 0 && (
+            <section className="tf-section-group">
+              <div className="tf-section-header">
+                <h3 className="tf-section-title">Priority Filters</h3>
+              </div>
+              <div className="tf-filter-cards">
+                {priorityItems.map((item) => (
                   <button
-                    key={lbl.name}
+                    key={item.p}
                     type="button"
                     className="tf-filter-card"
-                    onClick={() =>
-                      setActiveView({ kind: "label", label: lbl.name })
-                    }
+                    onClick={() => {
+                      setActiveView({ kind: "priority", priority: item.p });
+                    }}
                   >
-                    <span className="tf-hash-symbol">#</span>
-                    <span>{lbl.name}</span>
-                    <span className="tf-nav-count">{lbl.openCount}</span>
+                    <Flag size={16} className={`tf-flag-p${item.p}`} />
+                    <span className="tf-filter-card-name">{item.label}</span>
+                    <Badge tone={item.p <= 3 ? (`p${item.p}` as "p1" | "p2" | "p3") : "neutral"}>
+                      {item.count}
+                    </Badge>
                   </button>
                 ))}
+              </div>
+            </section>
+          )}
+
+          <section className="tf-section-group">
+            <div className="tf-section-header">
+              <h3 className="tf-section-title">
+                Labels{" "}
+                <span className="tf-section-count">{filteredLabels.length}</span>
+              </h3>
+              {snapshot.labels.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => setActiveView({ kind: "labels-manager" })}
+                >
+                  Manage labels
+                </Button>
+              )}
+            </div>
+            {filteredLabels.length === 0 ? (
+              <p className="tf-muted-note">
+                {qFilter
+                  ? `No labels match "${filtersPageSearch}".`
+                  : "Add #tags to any task in your vault to organize by label."}
+              </p>
+            ) : (
+              <div className="tf-filter-cards">
+                {filteredLabels.map((lbl) => {
+                  const lblColor =
+                    (plugin.settings.labelColors ?? {})[lbl.name];
+                  return (
+                    <button
+                      key={lbl.name}
+                      type="button"
+                      className="tf-filter-card"
+                      style={
+                        lblColor
+                          ? ({ "--tf-card-accent": lblColor } as React.CSSProperties)
+                          : undefined
+                      }
+                      onClick={() =>
+                        setActiveView({ kind: "label", label: lbl.name })
+                      }
+                    >
+                      <span
+                        className="tf-hash-symbol"
+                        style={lblColor ? { color: lblColor } : undefined}
+                      >
+                        #
+                      </span>
+                      <span className="tf-filter-card-name">{lbl.name}</span>
+                      <Badge tone="neutral">{lbl.openCount}</Badge>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -1384,19 +1629,27 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     if (activeView.kind === "custom-filter") {
       if (!activeFilter) {
         return (
-          <div className="tf-empty-state">
-            <Filter size={32} className="tf-empty-icon" />
-            <p>Filter not found or deleted.</p>
-          </div>
+          <EmptyState
+            icon={<Filter size={28} />}
+            title="Filter not found"
+            description="This saved filter may have been deleted."
+            actionLabel="Browse Filters & Labels"
+            onAction={() => setActiveView({ kind: "filters" })}
+          />
         );
       }
       const check = validateFilterQuery(activeFilter.query);
       if (!check.valid || !check.ast) {
         return (
-          <div className="tf-empty-state">
-            <Filter size={32} className="tf-empty-icon" />
-            <p>Invalid filter query: {check.error}</p>
-          </div>
+          <EmptyState
+            icon={<Filter size={28} />}
+            title="Invalid filter query"
+            description={check.error ?? "Check the filter syntax and try again."}
+            actionLabel="Edit filter"
+            onAction={() =>
+              new FilterModal(plugin.app, plugin.store, activeFilter).open()
+            }
+          />
         );
       }
       const ast = check.ast;
@@ -1456,10 +1709,13 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
     if (activeView.kind === "project") {
       if (!activeProject) {
         return (
-          <div className="tf-empty-state">
-            <Folder size={32} className="tf-empty-icon" />
-            <p>Project not found or deleted.</p>
-          </div>
+          <EmptyState
+            icon={<Folder size={28} />}
+            title="Project not found"
+            description="This project note may have been renamed, archived, or deleted."
+            actionLabel="Go to Inbox"
+            onAction={() => setActiveView({ kind: "inbox" })}
+          />
         );
       }
 
@@ -1470,6 +1726,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
         return (
           <TaskCalendarLayout
             tasks={projTasks}
+            calendarEvents={calSnapshot.events}
             mode={calendarMode}
             weekStartsOnMonday={plugin.settings.weekStartsOnMonday}
             projects={snapshot.projects}
@@ -1477,6 +1734,7 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
             onChangeMode={(m) => updateCurrentViewPrefs({ calendarMode: m })}
             onToggle={handleToggle}
             onOpenDetail={handleOpenDetail}
+            onSelectDay={(d) => setSelectedDate(d)}
             onRescheduleTask={async (task, dateStr) => {
               await handleUpdate(task, { dueDate: dateStr });
             }}
@@ -2017,17 +2275,53 @@ export const TaskflowApp: React.FC<TaskflowAppProps> = ({
                   </span>
                 )}
                 <h1 className="tf-header-title">{renderHeaderTitle()}</h1>
-                {activeView.kind === "today" && !selectedDate && (
-                  <span className="tf-header-subtitle">
-                    {new Date().toLocaleDateString(undefined, {
-                      weekday: "short",
-                      month: "short",
-                      day: "numeric",
-                    })}{" "}
-                    · {snapshot.todayCount}{" "}
-                    {snapshot.todayCount === 1 ? "task" : "tasks"}
-                  </span>
-                )}
+                {activeView.kind === "today" && !selectedDate && (() => {
+                  const totalToday = snapshot.todayCount + completedTodayCount;
+                  const ratio = totalToday > 0 ? completedTodayCount / totalToday : 0;
+                  const r = 7;
+                  const c = 2 * Math.PI * r;
+                  const dashOffset = c * (1 - ratio);
+                  return (
+                    <span className="tf-header-subtitle">
+                      <svg
+                        className="tf-today-ring"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 18 18"
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="9"
+                          cy="9"
+                          r={r}
+                          fill="none"
+                          stroke="var(--background-modifier-border)"
+                          strokeWidth="2.2"
+                        />
+                        <circle
+                          cx="9"
+                          cy="9"
+                          r={r}
+                          fill="none"
+                          stroke="var(--tf-today)"
+                          strokeWidth="2.2"
+                          strokeDasharray={c}
+                          strokeDashoffset={dashOffset}
+                          strokeLinecap="round"
+                          transform="rotate(-90 9 9)"
+                        />
+                      </svg>
+                      <span>
+                        {new Date().toLocaleDateString(undefined, {
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                        })}{" "}
+                        · {completedTodayCount}/{totalToday} done
+                      </span>
+                    </span>
+                  );
+                })()}
                 {activeProject && (
                   <IconButton
                     size="sm"
